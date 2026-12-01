@@ -491,6 +491,8 @@ body {
   max-height: 92dvh;
   margin: 0 auto;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   padding: 8px 16px calc(22px + env(safe-area-inset-bottom));
   background: var(--paper);
   border-radius: 26px 26px 0 0;
@@ -2088,4 +2090,18 @@ select:focus-visible {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.55;
+}
+
+
+/* 打开面板时，底页轻轻往后缩一点，像 iOS 的卡片堆叠 */
+.view {
+  transition: transform 0.34s cubic-bezier(0.22, 0.9, 0.3, 1), opacity 0.28s ease;
+}
+.page.sheet-open .view {
+  transform: scale(0.966);
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  .view { transition: none; }
+  .page.sheet-open .view { transform: none; opacity: 1; }
 }
