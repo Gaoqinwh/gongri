@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-205752';
-import { buildStatementImage } from './wage-image.js?v=20261201-205752';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-210138';
+import { buildStatementImage } from './wage-image.js?v=20261201-210138';
 
-const APP_VERSION = '2.10.3';
+const APP_VERSION = '2.10.4';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -995,6 +995,7 @@ export default function App() {
     return true;
   };
 
+  const inServiceProject = projects.find((project) => project.id === inServiceId) || null;
   // 每次打开工具都落回「在职」的那个项目，避免停在离职项目上
   const bootedRef = useRef(false);
   useEffect(() => {
@@ -1105,6 +1106,19 @@ export default function App() {
           , _jsx('div', { className: "project-line", children: 
             _jsx('span', { className: "project-line-name", children: activeProject.name || '设置项目名称'})
           })
+
+          , inServiceProject && inServiceProject.id !== activeProject.id && (
+            _jsxs('button', {
+              type: "button",
+              className: "back-inservice",
+              onClick: () => openProject(inServiceProject.id),
+ children: [
+              _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+                _jsx('path', { d: "M14.5 5.5 8 12l6.5 6.5"    , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
+              })
+              , `回到在职 · ${splitProjectName(inServiceProject.name).main || '未命名项目'}`
+            ]})
+          )
 
           , _jsx('section', { className: "statcard", children: 
             _jsxs('div', { className: "board-stats", children: [
