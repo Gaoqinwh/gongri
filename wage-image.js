@@ -42,7 +42,7 @@ export function buildStatementImage({ title, subtitle, fields = {}, sections, to
 
   const workMode = !show.wage && !show.paid && !show.balance;
   // 所有项目都画出来，项目多了把画布加高，不再截断
-  const rowsShown = single ? [] : sections;
+  const rowsShown = single ? [] : sections; // 所有项目都画，不再截断
   const singleRows = [];
   if (single) {
     if (workMode) {
@@ -134,8 +134,13 @@ export function buildStatementImage({ title, subtitle, fields = {}, sections, to
   let heroLabel;
   let heroValue;
   if (show.balance) {
-    heroLabel = single ? '本期应得余额' : '合计应得余额';
-    heroValue = yuan(single ? only.wage - only.paid : totals.wage - totals.paid);
+    // 和 App / Word 一个口径：余额为负时不显示负号，改成「支账」
+    const balanceValue = single ? only.wage - only.paid : totals.wage - totals.paid;
+    const negative = balanceValue < 0;
+    heroLabel = negative
+      ? single ? '本期支账' : '合计支账'
+      : single ? '本期应得余额' : '合计应得余额';
+    heroValue = yuan(negative ? Math.abs(single ? only.paid : totals.paid) : balanceValue);
   } else if (show.wage) {
     heroLabel = single ? '本期应得工资' : '合计应得工资';
     heroValue = yuan(single ? only.wage : totals.wage);
@@ -180,8 +185,9 @@ export function buildStatementImage({ title, subtitle, fields = {}, sections, to
     if (show.balance) {
       const afterRows = cardTop + 250 + 78 * rows.length + 34;
       divider(afterRows);
-      label('项目累计余额', afterRows + 76, 32, INK);
-      value(yuan(only.allWage - only.allPaid), afterRows + 76, 42, INK, 700);
+      const allBalance = only.allWage - only.allPaid;
+      label(allBalance < 0 ? '项目累计支账' : '项目累计余额', afterRows + 76, 32, INK);
+      value(yuan(allBalance < 0 ? Math.abs(only.allPaid) : allBalance), afterRows + 76, 42, INK, 700);
     }
   } else {
     const cols = [];
