@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-205049';
-import { buildStatementImage } from './wage-image.js?v=20261201-205049';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-205752';
+import { buildStatementImage } from './wage-image.js?v=20261201-205752';
 
-const APP_VERSION = '2.10.2';
+const APP_VERSION = '2.10.3';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -994,6 +994,14 @@ export default function App() {
       .catch(() => alert('导出没有成功，请再试一次。'));
     return true;
   };
+
+  // 每次打开工具都落回「在职」的那个项目，避免停在离职项目上
+  const bootedRef = useRef(false);
+  useEffect(() => {
+    if (bootedRef.current) return;
+    bootedRef.current = true;
+    if (inServiceId && inServiceId !== activeId) setActiveId(inServiceId);
+  }, [inServiceId, activeId]);
 
   const projectCount = projects.length;
   const backupDays = backupAt
