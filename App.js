@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-200418';
-import { buildStatementImage } from './wage-image.js?v=20261201-200418';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-201256';
+import { buildStatementImage } from './wage-image.js?v=20261201-201256';
 
-const APP_VERSION = '2.8.0';
+const APP_VERSION = '2.8.1';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1057,7 +1057,7 @@ export default function App() {
                   const halfDay = isWorkDay && daysValue < 1;
                   const bandTone = isWorkDay ? 'work' : 'off';
                   return _jsxs('div', {
-                    className: `cal-day${record ? ` ${bandTone}${halfDay ? ' half' : ''}` : ''}${isToday ? ' today' : ''}${future ? ' future' : ''}`,
+                    className: `cal-day${record ? ` ${bandTone}${halfDay ? (record.note === 'pm' ? ' half half-pm' : ' half half-am') : ''}` : ''}${isToday ? ' today' : ''}${future ? ' future' : ''}`,
  children: [
                     record ? _jsx('span', { className: `cal-band ${bandTone}`, 'aria-hidden': "true"}) : null
                     , _jsx('span', { className: "cal-num", children: cell.day})
@@ -2735,8 +2735,8 @@ function useSheetDrag(onClose) {
   const move = (event) => {
     if (phase !== 'drag') return;
     const delta = event.clientY - startY.current;
-    // 往下跟手，往上给点阻尼，像 iOS 的橡皮筋
-    setDy(delta >= 0 ? Math.min(delta, 320) : Math.max(-56, delta * 0.4));
+    // 只允许往下拉：往上拉会把窗口底部抬起，露出底页
+    setDy(delta > 0 ? Math.min(delta, 320) : 0);
   };
   const up = () => {
     if (phase !== 'drag') return;
