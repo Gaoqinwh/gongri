@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-134921';
-import { buildStatementImage } from './wage-image.js?v=20261201-134921';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-141307';
+import { buildStatementImage } from './wage-image.js?v=20261201-141307';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.2.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -28,6 +28,8 @@ const amountFmt = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2 });
 const moneyFmt = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 const yuan = (value) => `¥${moneyFmt.format(round2(value))}`;
+// 月历格子里的金额：整数不显示 .00，省地方。
+const calYuan = (value) => `¥${amountFmt.format(round2(value))}`;
 
 /// 一天按几小时折时薪、加班几小时算一个工日，都可以在项目设置里改。
 const DEFAULT_NORM_HOURS = 9;
@@ -1004,13 +1006,23 @@ export default function App() {
 
                 ]})
               ]})
-              , _jsx('p', { className: "board-value", children: 
-                `${trim(totalDays)} 个工日 · 加班 ${trim(totalHours)} 小时`
-              })
-
-              , _jsxs('p', { className: "stats-metrics", children: [
-                _jsxs('span', { children: ["工资 " , _jsx('b', { children: yuan(totalWage)})]})
-                , monthBalance >= 0 && _jsxs('span', { children: ["支账 " , _jsx('b', { className: "pay", children: yuan(totalPaid)})]})
+              , _jsxs('div', { className: "stats-grid", children: [
+                _jsxs('div', { className: "stats-cell", children: [
+                  _jsx('span', { className: "stats-label", children: "工日"})
+                  , _jsx('b', { className: "stats-value", children: trim(totalDays)})
+                ]})
+                , _jsxs('div', { className: "stats-cell", children: [
+                  _jsx('span', { className: "stats-label", children: "加班"})
+                  , _jsx('b', { className: "stats-value", children: `${trim(totalHours)} 小时`})
+                ]})
+                , _jsxs('div', { className: "stats-cell", children: [
+                  _jsx('span', { className: "stats-label", children: "工资"})
+                  , _jsx('b', { className: "stats-value", children: yuan(totalWage)})
+                ]})
+                , _jsxs('div', { className: "stats-cell", children: [
+                  _jsx('span', { className: "stats-label", children: "支账"})
+                  , _jsx('b', { className: "stats-value pay", children: yuan(totalPaid)})
+                ]})
               ]})
 
               , _jsxs('div', { className: "stats-balance", children: [
@@ -1078,7 +1090,7 @@ export default function App() {
  children: [
                     _jsx('span', { className: "cal-num", children: cell.day})
                     , chip ? _jsx('span', { className: `cal-chip ${tone}`, children: chip }) : null
-                    , amount > 0 ? _jsx('span', { className: `cal-amount${payAmount ? ' pay' : ''}`, children: yuan(amount)}) : null
+                    , amount > 0 ? _jsx('span', { className: `cal-amount${payAmount ? ' pay' : ''}`, children: calYuan(amount)}) : null
                   ]}, cell.key);
                 })
               })
