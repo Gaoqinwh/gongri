@@ -1488,3 +1488,88 @@ select:focus-visible {
   font-size: 14px;
   font-weight: 600;
 }
+
+/* 列表 / 月历 切换 */
+.view-toggle {
+  display: flex;
+  gap: 2px;
+  width: fit-content;
+  margin: 0 2px 8px auto;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--fill);
+}
+.view-toggle button {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.view-toggle button.on {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(20, 30, 24, 0.12);
+}
+
+/* 月历 */
+.calcard {
+  padding: 12px 10px 14px;
+  border-radius: 20px;
+  background: var(--surface);
+}
+.cal-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-bottom: 2px;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-align: center;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.cal-pad,
+.cal-day {
+  height: 60px;
+  border-radius: 10px;
+}
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 0 4px;
+  color: var(--ink);
+}
+.cal-day.has { background: var(--fill); }
+.cal-num { font-size: 13px; font-weight: 600; line-height: 1; }
+.cal-day.today .cal-num {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+}
+.cal-chip {
+  padding: 2px 5px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+.cal-chip.work { background: var(--work-soft); color: var(--work); }
+.cal-chip.rest { background: var(--fill); color: var(--muted); }
+.cal-chip.leave { background: var(--ot-soft); color: var(--ot); }
+.cal-chip.pay { background: color-mix(in srgb, var(--pay) 15%, transparent); color: var(--pay); }
+.cal-amount {
+  color: var(--muted);
+  font-size: 9.5px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.cal-amount.pay { color: var(--pay); }
+.cal-day.future { opacity: 0.3; }
+.cal-day:disabled { cursor: default; }
