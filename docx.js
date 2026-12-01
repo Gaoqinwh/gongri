@@ -114,9 +114,10 @@ function table(widths, rows) {
   );
 }
 
-const TABLE_WIDTH = 9600;
+const TABLE_WIDTH = 9200;
 
-/// 一天的明细表：日期 / 状态 / 工日 / 加班 / 工资，加班时间和备注折成第二行。
+/// 一天的明细表：日期 / 状态 / 工日 / 加班 / 工资 / 备注。
+/// 加班时间段写进「加班」格，备注（含生活费金额）写进「备注」格，不再单独占一行。
 function rowsTable(rows, fields = {}, groups = null) {
   const show = {
     days: fields.days !== false,
@@ -125,11 +126,12 @@ function rowsTable(rows, fields = {}, groups = null) {
     note: fields.note !== false,
   };
   const all = [
-    { key: 'date', label: '日期', width: 2500 },
-    { key: 'status', label: '状态', width: 1800 },
-    { key: 'days', label: '工日', width: 1600 },
-    { key: 'overtime', label: '加班', width: 1800 },
-    { key: 'wage', label: '工资', width: 1900 },
+    { key: 'date', label: '日期', width: 2000, align: 'left' },
+    { key: 'status', label: '状态', width: 1650, align: 'center' },
+    { key: 'days', label: '工日', width: 1150, align: 'center' },
+    { key: 'overtime', label: '加班', width: 2100, align: 'center' },
+    { key: 'wage', label: '工资', width: 1900, align: 'right' },
+    { key: 'note', label: '备注', width: 2000, align: 'left' },
   ];
   const cols = all.filter((col) => col.key === 'date' || col.key === 'status' || show[col.key]);
   const totalBase = cols.reduce((sum, col) => sum + col.width, 0);
@@ -139,7 +141,9 @@ function rowsTable(rows, fields = {}, groups = null) {
   const head = row(
     cols.map((col, index) =>
       cell(
-        paragraph(run(col.label, { bold: true, size: 18, color: '1F3A2D' }), { align: 'center' }),
+        paragraph(run(col.label, { bold: true, size: 18, color: '1F3A2D' }), {
+          align: 'center',
+        }),
         widths[index],
         { fill: HEAD_FILL }
       )
@@ -149,73 +153,75 @@ function rowsTable(rows, fields = {}, groups = null) {
 
   const body = [];
   const emitRow = (item) => {
-    const isPayment = item.note === '发工资' || item.note === '生活费';
-    const noteColor = isPayment ? PAY : INK;
-
-    const cells = [];
-    cols.forEach((col, index) => {
+    const isPayment = item.note === '生活费';
+    const cells = cols.map((col, index) => {
       const width = widths[index];
       if (col.key === 'date') {
-        cells.push(cell(paragraph(run(item.date, { size: 18 }), { align: 'left' }), width));
-      } else if (col.key === 'status') {
-        cells.push(
-          cell(
-            paragraph(
-              run(item.status, {
-                size: 18,
-                bold: item.status === '上班',
-                color: item.status === '上班' ? GREEN : item.status === '离场' ? OT : MUTED,
-              }),
-              { align: 'center' }
-            ),
-            width
-          )
-        );
-      } else if (col.key === 'days') {
-        cells.push(cell(paragraph(run(item.days, { size: 18, bold: true }), { align: 'center' }), width));
-      } else if (col.key === 'overtime') {
-        cells.push(
-          cell(
-            paragraph(
-              item.hours
-                ? run(`${item.hours} 小时`, { size: 18, bold: true, color: OT })
-                : run('—', { size: 18, color: 'A8A8A8' }),
-              { align: 'center' }
-            ),
-            width
-          )
-        );
-      } else if (col.key === 'wage') {
-        cells.push(cell(paragraph(run(item.wage, { size: 18, bold: true }), { align: 'right' }), width));
+        return cell(paragraph(run(item.date, { size: 18 }), { align: 'left' }), width);
       }
+      if (col.key === 'status') {
+        return cell(
+          paragraph(
+            run(item.status, {
+              size: 18,
+              bold: item.status === '上班',
+              color: item.status === '上班' ? GREEN : item.status === '离场' ? OT : MUTED,
+            }),
+            { align: 'center' }
+          ),
+          width
+        );
+      }
+      if (col.key === 'days') {
+        return cell(
+          paragraph(run(item.days, { size: 18, bold: true }), { align: 'center' }),
+          width
+        );
+      }
+      if (col.key === 'overtime') {
+        const paras = [
+          paragraph(
+            run(item.hours ? `${item.hours} 小时` : '—', {
+              size: 18,
+              bold: Boolean(item.hours),
+              color: item.hours ? OT : 'A8A8A8',
+            }),
+            { align: 'center', after: item.overtime ? 30 : 0 }
+          ),
+        ];
+        if (item.overtime) {
+          paras.push(
+            paragraph(run(item.overtime, { size: 15, color: MUTED }), { align: 'center' })
+          );
+        }
+        return cell(paras, width);
+      }
+      if (col.key === 'wage') {
+        return cell(
+          paragraph(run(item.wage, { size: 18, bold: true }), { align: 'right' }),
+          width
+        );
+      }
+      // 备注列：备注文字 + 生活费金额都放这一格
+      const parts = [];
+      if (item.note && item.note !== '无') {
+        parts.push(run(item.note, { size: 17, color: isPayment ? PAY : MUTED }));
+      }
+      if (item.paid) {
+        parts.push(run(`${item.note && item.note !== '无' ? ' ' : ''}${item.paid}`, {
+          size: 17,
+          bold: true,
+          color: PAY,
+        }));
+      }
+      return cell(
+        paragraph(parts.length ? parts : run('—', { size: 17, color: 'A8A8A8' }), {
+          align: 'left',
+        }),
+        width
+      );
     });
     body.push(row(cells));
-
-    const detail = [];
-    if (item.hours && show.overtime) {
-      detail.push(run('加班时间 ', { size: 16, color: MUTED }));
-      detail.push(run(item.overtime, { size: 16, color: INK }));
-    }
-    if (item.note !== '无' && show.note) {
-      if (detail.length) detail.push(run('　·　', { size: 16, color: 'B8B8B8' }));
-      // 收款那行只写「生活费 ¥X」，不加「备注」这类多余的词。
-      if (!isPayment) detail.push(run('备注 ', { size: 16, color: MUTED }));
-      detail.push(run(item.note, { size: 16, color: noteColor }));
-      if (item.paid) {
-        detail.push(run(`　${item.paid}`, { size: 16, color: PAY, bold: true }));
-      }
-    }
-
-    if (detail.length) {
-      body.push(
-        row([
-          cell(paragraph(detail, { align: 'left' }), TABLE_WIDTH, {
-            span,
-            fill: DETAIL_FILL,
-          }),
-        ])
-      );
-    }
   };
 
   if (groups && groups.length > 0) {
