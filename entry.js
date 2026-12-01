@@ -1,5 +1,5 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App.js?v=20261201-141307';
+import App from './App.js?v=20261201-143319';
 
 createRoot(document.getElementById('root')).render(React.createElement(App));
