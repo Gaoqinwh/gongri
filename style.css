@@ -57,9 +57,15 @@ html, body {
 
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
 
-/* 页面底色：纯色，和手机页面同色 */
+/* 页面底色：和手机页面同色的极淡中性渐变，给毛玻璃一点层次 */
 body {
-  background: var(--paper);
+  background: linear-gradient(180deg, #f7f6f2 0%, #f1f0eb 55%, #ecebe5 100%);
+}
+
+@media (prefers-color-scheme: dark) {
+  body {
+    background: linear-gradient(180deg, #121412 0%, #0d0f0d 60%, #0a0b0a 100%);
+  }
 }
 
 .page {
@@ -1677,30 +1683,42 @@ select:focus-visible {
 .board,
 .calcard,
 .mine-actions,
-.cards .empty {
-  background: rgba(255, 255, 255, 0.6);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  box-shadow: 0 12px 30px -24px rgba(24, 50, 38, 0.5);
-}
-
+.yearcard,
+.cards .empty,
 .summary,
 .statcard {
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  background: rgba(255, 255, 255, 0.62);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(255, 255, 255, 0.62) 100%
+  );
+  -webkit-backdrop-filter: blur(32px) saturate(180%);
+  backdrop-filter: blur(32px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.35),
+    0 1px 1px rgba(24, 34, 28, 0.04),
+    0 14px 34px -22px rgba(24, 40, 32, 0.45);
 }
 
 @media (prefers-color-scheme: dark) {
   .board,
   .calcard,
   .mine-actions,
+  .yearcard,
   .summary,
   .statcard {
-    background: rgba(26, 29, 27, 0.62);
-    border-color: rgba(255, 255, 255, 0.08);
+    background: linear-gradient(
+      180deg,
+      rgba(42, 46, 43, 0.86) 0%,
+      rgba(24, 27, 25, 0.78) 100%
+    );
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 1px 1px rgba(0, 0, 0, 0.3),
+      0 16px 36px -22px rgba(0, 0, 0, 0.7);
   }
 }
 
@@ -1767,11 +1785,18 @@ select:focus-visible {
   margin: 0 auto;
   padding: 6px;
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.62);
-  -webkit-backdrop-filter: blur(30px) saturate(180%);
-  backdrop-filter: blur(30px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.6);
-  box-shadow: 0 14px 34px -20px rgba(20, 40, 30, 0.55);
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.82) 0%,
+    rgba(255, 255, 255, 0.6) 100%
+  );
+  -webkit-backdrop-filter: blur(36px) saturate(180%);
+  backdrop-filter: blur(36px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 1px 1px rgba(20, 30, 25, 0.04),
+    0 16px 36px -20px rgba(20, 40, 30, 0.5);
 }
 .tabbar button {
   display: flex;
