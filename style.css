@@ -57,24 +57,9 @@ html, body {
 
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
 
-/* 页面底色：淡淡的绿蓝光晕，毛玻璃压在上面才有层次 */
+/* 页面底色：纯色，和手机页面同色 */
 body {
-  background:
-    radial-gradient(120% 55% at 6% 0%, rgba(46, 107, 79, 0.16), transparent 60%),
-    radial-gradient(90% 45% at 100% 4%, rgba(47, 111, 143, 0.12), transparent 62%),
-    radial-gradient(90% 50% at 50% 100%, rgba(46, 107, 79, 0.1), transparent 65%),
-    var(--paper);
-  background-attachment: fixed;
-}
-
-@media (prefers-color-scheme: dark) {
-  body {
-    background:
-      radial-gradient(120% 55% at 6% 0%, rgba(46, 107, 79, 0.3), transparent 60%),
-      radial-gradient(90% 45% at 100% 4%, rgba(47, 111, 143, 0.2), transparent 62%),
-      var(--paper);
-    background-attachment: fixed;
-  }
+  background: var(--paper);
 }
 
 .page {
@@ -617,7 +602,7 @@ body {
   content: "";
   position: absolute;
   top: 50%;
-  right: 14px;
+  right: 3px;
   width: 6px;
   height: 6px;
   margin-top: -6px;
@@ -633,10 +618,10 @@ body {
   -webkit-appearance: none;
   min-height: 40px;
   margin: 0;
-  padding: 8px 34px 8px 14px;
+  padding: 8px 22px 8px 0;
   border: 0;
   border-radius: 10px;
-  background: var(--fill);
+  background: transparent;
   color: var(--ink);
   font: inherit;
   font-size: 16px;
@@ -645,10 +630,10 @@ body {
   outline: none;
 }
 
-.select-wrap.work { color: var(--work); }
-.select-wrap.work select { color: var(--work); background: var(--work-soft); }
-.select-wrap.rest { color: var(--muted); }
-.select-wrap.rest select { color: var(--muted); }
+.select-wrap.work { color: var(--ink); }
+.select-wrap.work select { color: var(--ink); background: transparent; }
+.select-wrap.rest { color: var(--ink); }
+.select-wrap.rest select { color: var(--ink); background: transparent; }
 .select-wrap.off { opacity: 0.4; }
 
 .segmented {
