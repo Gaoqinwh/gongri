@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-234320';
-import { buildStatementImage } from './wage-image.js?v=20261201-234320';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261202-070128';
+import { buildStatementImage } from './wage-image.js?v=20261202-070128';
 
-const APP_VERSION = '2.12.0';
+const APP_VERSION = '2.12.1';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1477,7 +1477,9 @@ function HomeSummary({ projects, records, yearStart, yearEnd }) {
   // 应得 = 本年度工资 − 支账（已发的生活费）。
   const balance = round2(totalWage - totalPaid);
   const negative = balance < 0;
-  const shownText = moneyFmt.format(Math.abs(negative ? totalPaid : balance));
+  const shownValue = Math.abs(negative ? totalPaid : balance);
+  const animatedValue = useAnimatedNumber(shownValue, 'homesum');
+  const shownText = moneyFmt.format(animatedValue);
   const shownSize = Math.min(60, Math.floor(535 / Math.max(shownText.length, 1)));
 
   return (
@@ -1506,11 +1508,19 @@ function HomeSummary({ projects, records, yearStart, yearEnd }) {
 }
 
 /// 数字变化时从当前值缓动到目标值，用来做余额的滚动动画。
-function useAnimatedNumber(target, duration = 820) {
-  const [display, setDisplay] = useState(target);
-  const current = useRef(target);
+/// 上次在「我的」里显示过的金额，按 key 记住。
+/// 切回来时如果金额变了，就从旧值滚到新值；没变就直接显示。
+const lastShownAmounts = new Map();
+
+function useAnimatedNumber(target, key, duration = 900) {
+  const [display, setDisplay] = useState(() => {
+    const previous = key ? lastShownAmounts.get(key) : undefined;
+    return previous !== undefined && previous !== target ? previous : target;
+  });
+  const current = useRef(display);
 
   useEffect(() => {
+    if (key) lastShownAmounts.set(key, target);
     const from = current.current;
     if (from === target) return;
     const start = performance.now();
@@ -1531,7 +1541,7 @@ function useAnimatedNumber(target, duration = 820) {
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [target, duration]);
+  }, [target, duration, key]);
 
   return display;
 }
@@ -1694,7 +1704,7 @@ function ProjectCard({ project, records, onOpen, onEdit, onMenu, active, showSta
   const balance = round2(allWage - allPaid);
   // 余额为负时不再显示「多付工资」，改为显示这段时间的支账（已发）总额。
   const targetBalance = balance >= 0 ? Math.abs(balance) : Math.abs(allPaid);
-  const animatedBalance = useAnimatedNumber(targetBalance);
+  const animatedBalance = useAnimatedNumber(targetBalance, `card-${project.id}`);
   const displayText = moneyFmt.format(animatedBalance);
   const targetText = moneyFmt.format(targetBalance);
   const displaySize = Math.min(60, Math.floor(535 / Math.max(targetText.length, 1)));
