@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261202-070128';
-import { buildStatementImage } from './wage-image.js?v=20261202-070128';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261202-070418';
+import { buildStatementImage } from './wage-image.js?v=20261202-070418';
 
-const APP_VERSION = '2.12.1';
+const APP_VERSION = '2.12.2';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -355,20 +355,22 @@ export default function App() {
     } catch (error) {}
   }, [manualInService]);
 
-  const [calMode, setCalMode] = useState(() => {
-    try {
-      return localStorage.getItem('gongri.viewmode.v1') !== 'list';
-    } catch (error) {
-      return true;
-    }
-  });
+  // 月历是默认视图；切到列表只在这次看记工时有效，
+  // 离开记工页或重开工具都会回到月历，不会被“上次选了列表”一直粘住。
+  const [calMode, setCalMode] = useState(true);
 
-  const chooseView = (mode) => {
-    setCalMode(mode === 'cal');
+  const chooseView = (mode) => setCalMode(mode === 'cal');
+
+  useEffect(() => {
+    if (tab !== 'work') setCalMode(true);
+  }, [tab]);
+
+  // 老版本存过视图选择，清掉免得看着像“设置没生效”
+  useEffect(() => {
     try {
-      localStorage.setItem('gongri.viewmode.v1', mode);
+      localStorage.removeItem('gongri.viewmode.v1');
     } catch (error) {}
-  };
+  }, []);
 
   const [booting, setBooting] = useState(() => {
     try {
