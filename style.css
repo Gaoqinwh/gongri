@@ -595,14 +595,20 @@ body {
 .select-wrap {
   position: relative;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 132px;
+  height: 40px;
   margin-left: auto;
+  border-radius: 10px;
+  background: var(--fill);
 }
 
 .select-wrap::after {
   content: "";
   position: absolute;
   top: 50%;
-  right: 3px;
+  right: 12px;
   width: 6px;
   height: 6px;
   margin-top: -6px;
@@ -613,15 +619,19 @@ body {
   pointer-events: none;
 }
 
+/* 真正接点击的是盖在上面的透明原生下拉，显示的是下面居中的文字 */
 .select-wrap select {
+  position: absolute;
+  inset: 0;
   appearance: none;
   -webkit-appearance: none;
-  min-height: 40px;
+  width: 100%;
+  height: 100%;
   margin: 0;
-  padding: 8px 22px 8px 0;
+  padding: 0;
   border: 0;
-  border-radius: 10px;
   background: transparent;
+  opacity: 0;
   color: var(--ink);
   font: inherit;
   font-size: 16px;
@@ -630,10 +640,14 @@ body {
   outline: none;
 }
 
-.select-wrap.work { color: var(--ink); }
-.select-wrap.work select { color: var(--ink); background: transparent; }
-.select-wrap.rest { color: var(--ink); }
-.select-wrap.rest select { color: var(--ink); background: transparent; }
+.select-wrap.work { color: var(--work); background: var(--work-soft); }
+.select-wrap.rest { color: var(--muted); }
+
+.select-value {
+  font-size: 16px;
+  font-weight: 500;
+  text-align: center;
+}
 .select-wrap.off { opacity: 0.4; }
 
 .segmented {
