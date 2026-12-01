@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261202-070418';
-import { buildStatementImage } from './wage-image.js?v=20261202-070418';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261202-075933';
+import { buildStatementImage } from './wage-image.js?v=20261202-075933';
 
-const APP_VERSION = '2.12.2';
+const APP_VERSION = '2.12.3';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -791,10 +791,23 @@ export default function App() {
   /// 批量补记保存：同一项目同一天只留一条。
   const saveBatch = (list) => {
     if (list.length > 0) {
-      const keys = new Set(list.map((record) => `${record.projectId}|${record.date}`));
+      // 补记的记录也带上当时的费率快照，改日薪时不会被回头改掉
+      const batchRates = projectRates(projects.find((project) => project.id === activeProject.id));
+      const stamped = list.map((record) => ({
+        ...record,
+        daily:
+          Number(record.daily) > 0 ? record.daily : batchRates.daily > 0 ? batchRates.daily : undefined,
+        otHourly:
+          record.otHourly === 0 || Number(record.otHourly) > 0
+            ? record.otHourly
+            : batchRates.daily > 0
+              ? batchRates.otHourly
+              : undefined,
+      }));
+      const keys = new Set(stamped.map((record) => `${record.projectId}|${record.date}`));
       setRecords((prev) => [
         ...prev.filter((record) => !keys.has(`${record.projectId}|${record.date}`)),
-        ...list,
+        ...stamped,
       ]);
       const [year, month] = list[0].date.split('-').map(Number);
       setCursor({ y: year, m: month - 1 });
