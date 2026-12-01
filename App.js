@@ -1,6 +1,6 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261126-170945';
-import { buildStatementImage } from './wage-image.js?v=20261126-170945';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-134310';
+import { buildStatementImage } from './wage-image.js?v=20261201-134310';
 
 const APP_VERSION = '1.0.0';
 
@@ -302,6 +302,21 @@ export default function App() {
     } catch (error) {}
   }, [manualInService]);
 
+  const [calMode, setCalMode] = useState(() => {
+    try {
+      return localStorage.getItem('gongri.viewmode.v1') !== 'list';
+    } catch (error) {
+      return true;
+    }
+  });
+
+  const chooseView = (mode) => {
+    setCalMode(mode === 'cal');
+    try {
+      localStorage.setItem('gongri.viewmode.v1', mode);
+    } catch (error) {}
+  };
+
   const [booting, setBooting] = useState(() => {
     try {
       return (
@@ -442,6 +457,24 @@ export default function App() {
     () => activeRecords.filter((record) => record.date.slice(0, 7) === monthKey).sort(newestFirst),
     [activeRecords, monthKey]
   );
+
+  const calendarCells = useMemo(() => {
+    const [year, monthNumber] = monthKey.split('-').map(Number);
+    const total = new Date(year, monthNumber, 0).getDate();
+    const lead = (new Date(year, monthNumber - 1, 1).getDay() + 6) % 7;
+    const taken = new Map();
+    for (const record of activeRecords) {
+      if (record.date.slice(0, 7) !== monthKey) continue;
+      taken.set(record.date, record);
+    }
+    const cells = [];
+    for (let index = 0; index < lead; index += 1) cells.push(null);
+    for (let day = 1; day <= total; day += 1) {
+      const key = `${monthKey}-${pad(day)}`;
+      cells.push({ day, key, record: taken.get(key) || null });
+    }
+    return cells;
+  }, [activeRecords, monthKey]);
 
   const totalDays = monthRecords.reduce((sum, record) => sum + (Number(record.days) || 0), 0);
   const totalHours = monthRecords.reduce((sum, record) => sum + overtimeHours(record.overtime), 0);
@@ -985,7 +1018,71 @@ export default function App() {
             ]})
           })
 
-          , _jsxs('section', { className: "board", children: [
+          , _jsxs('div', { className: "view-toggle", children: [
+            _jsx('button', { type: "button", className: calMode ? '' : 'on', 'aria-pressed': !calMode, onClick: () => chooseView('list'), children: "列表"})
+            , _jsx('button', { type: "button", className: calMode ? 'on' : '', 'aria-pressed': calMode, onClick: () => chooseView('cal'), children: "月历"})
+          ]})
+
+          , calMode ? (
+            _jsxs('section', { className: "calcard", children: [
+              _jsxs('div', { className: "cal-week", children: [
+                _jsx('span', { children: "一"})
+                , _jsx('span', { children: "二"})
+                , _jsx('span', { children: "三"})
+                , _jsx('span', { children: "四"})
+                , _jsx('span', { children: "五"})
+                , _jsx('span', { children: "六"})
+                , _jsx('span', { children: "日"})
+              ]})
+              , _jsx('div', { className: "cal-grid", children: 
+                calendarCells.map((cell, index) => {
+                  if (!cell) return _jsx('span', { className: "cal-pad", 'aria-hidden': "true"}, `pad-${index}`);
+                  const record = cell.record;
+                  const isToday = cell.key === todayISO();
+                  const future = cell.key > todayISO();
+                  const paid = record ? Number(record.paid) || 0 : 0;
+                  const wage = record ? recordWage(record, rates.daily, rates.otHourly) : 0;
+                  const daysValue = record ? Number(record.days) || 0 : 0;
+                  let chip = null;
+                  let tone = '';
+                  let amount = 0;
+                  let payAmount = false;
+                  if (record) {
+                    if (daysValue > 0) {
+                      chip = trim(daysValue);
+                      tone = 'work';
+                      amount = wage;
+                    } else if (record.status === 'leave') {
+                      chip = '离';
+                      tone = 'leave';
+                      amount = paid;
+                      payAmount = paid > 0;
+                    } else if (paid > 0) {
+                      chip = '收';
+                      tone = 'pay';
+                      amount = paid;
+                      payAmount = true;
+                    } else {
+                      chip = '休';
+                      tone = 'rest';
+                    }
+                  }
+                  return _jsxs('button', {
+                    type: "button",
+                    className: `cal-day${isToday ? ' today' : ''}${future ? ' future' : ''}${record ? ' has' : ''}`,
+                    disabled: future,
+                    'aria-label': `${cell.day}日${record ? ' 已记' : ''}`,
+                    onClick: () => setEditing(record ? record : { projectId: activeProject.id, date: cell.key }),
+ children: [
+                    _jsx('span', { className: "cal-num", children: cell.day})
+                    , chip ? _jsx('span', { className: `cal-chip ${tone}`, children: chip }) : null
+                    , amount > 0 ? _jsx('span', { className: `cal-amount${payAmount ? ' pay' : ''}`, children: yuan(amount)}) : null
+                  ]}, cell.key);
+                })
+              })
+            ]})
+          ) : (
+            _jsxs('section', { className: "board", children: [
             _jsxs('div', { className: "thead", children: [
               _jsx('span', { children: "日期"})
               , _jsx('span', { children: "状态"})
@@ -1014,12 +1111,13 @@ export default function App() {
                 , _jsx('p', { children: "这个月还没有记录"})
                 , _jsx('p', { className: "empty-hint", children: 
                   rates.daily > 0
-                    ? '点下面的“记一笔”，把上班或休息记上。'
+                    ? '点一下月历里的日子，或者点下面的“记一笔”。'
                     : '先点顶部设置项目名称和日薪，再记工，工资会自动算。'
                 })
               ]})
             )
           ]})
+          )
 
           , _jsxs('div', { className: "bottombar", children: [
             _jsxs('button', { className: "add", onClick: openAdd, children: [
