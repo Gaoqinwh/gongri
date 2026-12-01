@@ -77,15 +77,6 @@ body {
   padding-top: calc(env(safe-area-inset-top) + 10px);
 }
 
-/* 项目页顶栏：返回首页 / 月份 / 导出，一行排开。 */
-.projecttop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin: 0 2px 12px;
-}
-
 .month-nav {
   display: flex;
   align-items: center;
@@ -116,34 +107,6 @@ body {
 .month-arrow:disabled { opacity: 0.3; }
 .month-arrow:active:not(:disabled) { transform: scale(0.94); }
 .month-arrow svg { width: 14px; height: 14px; }
-
-.back-now {
-  flex: none;
-  margin-left: 7px;
-  padding: 5px 9px;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.export {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 34px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.export svg { width: 13px; height: 13px; opacity: 0.65; }
-.export:active { transform: scale(0.97); }
 
 /* 项目总账：余额、应得、已发和本月小计。 */
 .summary {
@@ -955,20 +918,6 @@ select:focus-visible {
 }
 
 
-/* 项目页：本月统计卡与明细连成一块。 */
-.back {
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  flex: none;
-  min-height: 36px;
-  padding: 0 6px 0 0;
-  color: var(--accent);
-  font-size: 13.5px;
-  font-weight: 600;
-}
-.back svg { width: 13px; height: 13px; }
-
 .board {
   margin-top: 8px;
   overflow: hidden;
@@ -1263,27 +1212,6 @@ select:focus-visible {
     background:
       radial-gradient(120% 55% at 50% -8%, rgba(124, 196, 160, 0.08), transparent 62%);
   }
-}
-
-/* 顶部导航栏：半透明 + 毛玻璃，滚动时压在内容上面 */
-.projecttop {
-  position: sticky;
-  top: 0;
-  z-index: 4;
-  margin: 0 -16px 12px;
-  padding: 6px 16px 10px;
-  background: color-mix(in srgb, var(--paper) 86%, transparent);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-}
-.projecttop::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: var(--hairline);
 }
 
 /* 弹层顶部的小横条 + 背景毛玻璃 */
@@ -1683,7 +1611,6 @@ select:focus-visible {
 .board,
 .calcard,
 .mine-actions,
-.yearcard,
 .cards .empty,
 .summary,
 .statcard {
@@ -1739,15 +1666,6 @@ select:focus-visible {
 .month-nav {
   justify-content: center;
   margin: 4px 0 2px;
-}
-
-/* 我的 */
-.page-title {
-  margin: 6px 2px 14px;
-  font-family: var(--rounded);
-  font-size: 30px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
 }
 
 .mine-actions {
@@ -1842,58 +1760,6 @@ select:focus-visible {
   box-shadow: 0 6px 16px -10px rgba(0, 0, 0, 0.5);
 }
 
-
-/* 年度小结卡 */
-.yearcard {
-  margin-top: 14px;
-  padding: 14px 16px 15px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.6);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
-  backdrop-filter: blur(22px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.55);
-  box-shadow: 0 12px 30px -24px rgba(24, 50, 38, 0.5);
-}
-.yearcard-title {
-  color: var(--muted);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.yearcard-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-top: 11px;
-}
-.yearcard-grid > div {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.yearcard-grid b {
-  font-size: 17px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.yearcard-grid span {
-  color: var(--muted);
-  font-size: 11.5px;
-}
-.mine-foot {
-  margin: 20px 6px 6px;
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: 1.55;
-  text-align: center;
-}
-@media (prefers-color-scheme: dark) {
-  .yearcard {
-    background: rgba(26, 29, 27, 0.62);
-    border-color: rgba(255, 255, 255, 0.08);
-  }
-}
 
 /* 底部切换：毛玻璃滑块 + 弹性动画 */
 .tabbar { position: fixed; }
@@ -2143,4 +2009,62 @@ select:focus-visible {
 }
 .sheet {
   will-change: transform;
+}
+
+
+/* 月历里半天：空心圈，和整天的实心圈区分开 */
+.cal-day.half .cal-band.work {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--band);
+}
+.cal-day.work.half .cal-num { color: var(--band); }
+.cal-day.today.half .cal-band.work {
+  box-shadow: inset 0 0 0 2px var(--band), 0 0 0 2px var(--accent);
+}
+
+/* 月份标题也是个按钮：点一下回本月 */
+button.month-name {
+  padding: 4px 6px;
+  border-radius: 10px;
+  color: var(--ink);
+}
+button.month-name:active { background: var(--fill); }
+
+/* 删除后的撤销提示 */
+.undo-toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(100px + env(safe-area-inset-bottom));
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 11px 16px;
+  border-radius: 16px;
+  background: rgba(28, 32, 29, 0.92);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  color: #fff;
+  font-size: 13.5px;
+  white-space: nowrap;
+  box-shadow: 0 16px 34px -16px rgba(0, 0, 0, 0.5);
+  animation: toastIn 0.24s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+.undo-toast button {
+  color: #8fd8b3;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+@keyframes toastIn {
+  from { opacity: 0; transform: translate(-50%, 10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .undo-toast { animation: none; }
+}
+
+/* 「导出备份」右侧的备份时间提醒 */
+.mine-row-extra .stale {
+  color: var(--danger);
 }
