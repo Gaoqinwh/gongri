@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-195122';
-import { buildStatementImage } from './wage-image.js?v=20261201-195122';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-200418';
+import { buildStatementImage } from './wage-image.js?v=20261201-200418';
 
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.8.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -285,6 +285,15 @@ export default function App() {
   });
   const [tab, setTab] = useState('work');
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [undoRecord, setUndoRecord] = useState(null);
+  const [backupAt, setBackupAt] = useState(() => {
+    try {
+      return Number(localStorage.getItem('gongri.backupAt.v1')) || 0;
+    } catch (error) {
+      return 0;
+    }
+  });
+  const undoTimer = useRef(null);
   const [detailProject, setDetailProject] = useState(null);
   const [editing, setEditing] = useState(null);
   const [editingProject, setEditingProject] = useState(null);
@@ -449,7 +458,6 @@ export default function App() {
   const rates = projectRates(activeProject);
 
   const now = new Date();
-  const isThisMonth = cursor.y === now.getFullYear() && cursor.m === now.getMonth();
   const monthKey = `${cursor.y}-${pad(cursor.m + 1)}`;
 
   const activeRecords = useMemo(
@@ -536,8 +544,21 @@ export default function App() {
   };
 
   const remove = (id) => {
+    const target = records.find((item) => item.id === id);
     setRecords((list) => list.filter((item) => item.id !== id));
     setEditing(null);
+    if (target) {
+      setUndoRecord(target);
+      if (undoTimer.current) clearTimeout(undoTimer.current);
+      undoTimer.current = setTimeout(() => setUndoRecord(null), 4200);
+    }
+  };
+
+  const undoDelete = () => {
+    if (!undoRecord) return;
+    setRecords((list) => [...list, undoRecord]);
+    setUndoRecord(null);
+    if (undoTimer.current) clearTimeout(undoTimer.current);
   };
 
   const saveProject = (draft) => {
@@ -593,6 +614,11 @@ export default function App() {
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     await saveFile(blob, `记工数据_${todayISO()}.json`, 'application/json');
+    try {
+      const now = Date.now();
+      localStorage.setItem('gongri.backupAt.v1', String(now));
+      setBackupAt(now);
+    } catch (error) {}
   };
 
   /// 从备份文件恢复，会覆盖当前所有项目和记录。
@@ -882,6 +908,12 @@ export default function App() {
   };
 
   const projectCount = projects.length;
+  const backupDays = backupAt
+    ? Math.max(0, Math.floor((Date.now() - backupAt) / 86400000))
+    : null;
+  const backupLabel =
+    backupDays === null ? '还没备份' : backupDays === 0 ? '今天刚备份' : `${backupDays} 天前备份`;
+  const backupStale = backupDays === null || backupDays > 30;
   const lunarRange = lunarYearRange();
   // 有面板打开时锁住底页滚动，手势只作用在面板里。
   const sheetOpen = Boolean(
@@ -935,9 +967,14 @@ export default function App() {
                 _jsx('path', { d: "M14.5 5.5 8 12l6.5 6.5"    , fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round",} )
               })
             })
-            , _jsxs('span', { className: "month-name", children: [
-              cursor.y, "年", cursor.m + 1, "月"
-            ]})
+            , _jsx('button', {
+              type: "button",
+              className: "month-name",
+              onClick: backToNow,
+              'aria-label': "回到本月",
+ children: 
+              _jsxs(_Fragment, { children: [cursor.y, "年", cursor.m + 1, "月"]})
+            })
             , _jsx('button', {
               className: "month-arrow",
               'aria-label': "下个月",
@@ -1017,9 +1054,10 @@ export default function App() {
                   const wage = record ? recordWage(record, rates.daily, rates.otHourly) : 0;
                   const daysValue = record ? Number(record.days) || 0 : 0;
                   const isWorkDay = Boolean(record) && daysValue > 0;
+                  const halfDay = isWorkDay && daysValue < 1;
                   const bandTone = isWorkDay ? 'work' : 'off';
                   return _jsxs('div', {
-                    className: `cal-day${record ? ` ${bandTone}` : ''}${isToday ? ' today' : ''}${future ? ' future' : ''}`,
+                    className: `cal-day${record ? ` ${bandTone}${halfDay ? ' half' : ''}` : ''}${isToday ? ' today' : ''}${future ? ' future' : ''}`,
  children: [
                     record ? _jsx('span', { className: `cal-band ${bandTone}`, 'aria-hidden': "true"}) : null
                     , _jsx('span', { className: "cal-num", children: cell.day})
@@ -1057,7 +1095,7 @@ export default function App() {
                 , _jsx('p', { children: "这个月还没有记录"})
                 , _jsx('p', { className: "empty-hint", children: 
                   rates.daily > 0
-                    ? '点一下月历里的日子，或者点下面的“记一笔”。'
+                    ? '点下面的“记一笔”，把上班、半天或休息记上。'
                     : '先点顶部设置项目名称和日薪，再记工，工资会自动算。'
                 })
               ]})
@@ -1101,9 +1139,12 @@ export default function App() {
           , _jsxs('section', { className: "mine-actions", children: [
             _jsxs('button', { type: "button", className: "mine-row", onClick: () => setExporting(true), children: [
               _jsx('span', { children: "导出备份"})
-              , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-                _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
-              })
+              , _jsxs('span', { className: "mine-row-extra", children: [
+                _jsx('span', { className: backupStale ? 'stale' : '', children: backupLabel })
+                , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+                  _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
+                })
+              ]})
             ]})
             , _jsxs('button', { type: "button", className: "mine-row", onClick: () => setAboutOpen(true), children: [
               _jsx('span', { children: "关于"})
@@ -1157,6 +1198,13 @@ export default function App() {
         ]})
       ]})
 
+
+      , undoRecord && (
+        _jsxs('div', { className: "undo-toast", children: [
+          _jsx('span', { children: "已删除这条记录"})
+          , _jsx('button', { type: "button", onClick: undoDelete, children: "撤销"})
+        ]})
+      )
 
       , editing && (
         _jsx(Editor, {
@@ -1479,16 +1527,8 @@ function ProjectCard({ project, records, onOpen, onEdit, onMenu, active, showSta
   );
 
   const { main, sub } = splitProjectName(project.name);
-  const rateText =
-    rates.daily > 0
-      ? `日薪 ¥${amountFmt.format(rates.daily)} · 时薪 ¥${amountFmt.format(
-          rates.hourly
-        )} · 加班时薪 ¥${amountFmt.format(rates.otHourly)}`
-      : '设置日薪和工时';
   const allWage = own.reduce((sum, record) => sum + recordWage(record, rates.daily, rates.otHourly), 0);
   const allPaid = own.reduce((sum, record) => sum + (Number(record.paid) || 0), 0);
-  const allDays = own.reduce((sum, record) => sum + (Number(record.days) || 0), 0);
-  const allHours = own.reduce((sum, record) => sum + overtimeHours(record.overtime), 0);
   const balance = round2(allWage - allPaid);
   // 余额为负时不再显示「多付工资」，改为显示这段时间的支账（已发）总额。
   const targetBalance = balance >= 0 ? Math.abs(balance) : Math.abs(allPaid);
@@ -2398,7 +2438,7 @@ function ExportSheet({
 
         , _jsxs('div', { className: "datacard", children: [
           _jsxs('div', { className: "datacard-head", children: [
-            _jsx('span', { className: "datacard-title", children: "数据备份"})
+            _jsx('span', { className: "datacard-title", children: "备份文件"})
             , _jsx('span', { className: "datacard-hint", children: "换手机或清数据前先导出一份"})
           ]})
           , _jsxs('div', { className: "datacard-actions", children: [
