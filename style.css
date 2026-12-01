@@ -1508,14 +1508,14 @@ select:focus-visible {
   display: flex;
   gap: 2px;
   width: fit-content;
-  margin: 0 2px 8px auto;
+  margin: 12px 0 8px auto;
   padding: 2px;
   border-radius: 9px;
   background: var(--fill);
 }
 .view-toggle button {
   height: 30px;
-  padding: 0 12px;
+  padding: 0 14px;
   border-radius: 7px;
   color: var(--muted);
   font-size: 13px;
@@ -1558,32 +1558,39 @@ select:focus-visible {
 .cal-day {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 5px 4px 4px;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 0 4px;
   color: var(--ink);
-  text-align: left;
+  text-align: center;
   transition: background 0.15s ease;
 }
 .cal-day:active { background: var(--fill); }
-.cal-day.today { background: color-mix(in srgb, var(--accent) 7%, transparent); }
-.cal-num { font-size: 13px; font-weight: 600; line-height: 1; }
-.cal-day:not(.has) .cal-num { color: var(--muted); font-weight: 500; }
-.cal-day.today .cal-num { color: var(--accent); font-weight: 700; }
-.cal-chip {
-  padding: 1px 5px;
-  border-radius: 5px;
-  font-size: 9.5px;
-  font-weight: 700;
-  line-height: 1;
+.cal-num { font-size: 14px; font-weight: 600; line-height: 1.2; }
+.cal-day:not(.work):not(.rest):not(.leave):not(.pay) .cal-num {
+  color: var(--muted);
+  font-weight: 500;
 }
-.cal-chip.work { background: var(--work); color: #fff; }
-.cal-chip.rest { background: var(--fill); color: var(--muted); }
-.cal-chip.leave { background: var(--ot-soft); color: var(--ot); }
-.cal-chip.pay { background: color-mix(in srgb, var(--pay) 15%, transparent); color: var(--pay); }
+.cal-day.today .cal-num {
+  min-width: 26px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+}
+/* 状态点：上班绿、休息灰、离场橙、生活费蓝 */
+.cal-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.cal-dot.work { background: var(--work); }
+.cal-dot.rest { background: var(--muted); opacity: 0.35; }
+.cal-dot.leave { background: var(--ot); }
+.cal-dot.pay { background: var(--pay); }
 .cal-amount {
   color: var(--muted);
-  font-size: 9.5px;
+  font-size: 9px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
