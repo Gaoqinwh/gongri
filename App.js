@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-204427';
-import { buildStatementImage } from './wage-image.js?v=20261201-204427';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-205049';
+import { buildStatementImage } from './wage-image.js?v=20261201-205049';
 
-const APP_VERSION = '2.10.1';
+const APP_VERSION = '2.10.2';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1382,6 +1382,11 @@ export default function App() {
             const target = detailProject;
             setDetailProject(null);
             setEditingProject({ project: target });
+          },
+          onOpenWork: () => {
+            const target = detailProject;
+            setDetailProject(null);
+            openProject(target.id);
           },
           onClose: () => setDetailProject(null),}
         )
@@ -2769,7 +2774,7 @@ function AboutSheet({ onClose }) {
 }
 
 /// 项目总详情：从「我的」点项目卡进来。
-function ProjectDetailSheet({ project, records, active, onEdit, onClose }) {
+function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onClose }) {
   const [shown, setShown] = useState(false);
   const drag = useSheetDrag(onClose);
 
@@ -2820,9 +2825,10 @@ function ProjectDetailSheet({ project, records, active, onEdit, onClose }) {
           , _jsx('b', { children: yuan(balance >= 0 ? balance : allPaid)})
         ]})
 
-        , _jsx('div', { className: "detail-actions", children: 
-          _jsx('button', { type: "button", className: "detail-btn", onClick: onEdit, children: "项目设置"})
-        })
+        , _jsxs('div', { className: "detail-actions", children: [
+          _jsx('button', { type: "button", className: "detail-btn ghost", onClick: onOpenWork, children: "在记工页查看"})
+          , _jsx('button', { type: "button", className: "detail-btn", onClick: onEdit, children: "项目设置"})
+        ]})
       ]})
     })
   );
