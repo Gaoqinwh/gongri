@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-141307';
-import { buildStatementImage } from './wage-image.js?v=20261201-141307';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-143319';
+import { buildStatementImage } from './wage-image.js?v=20261201-143319';
 
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1057,39 +1057,34 @@ export default function App() {
                   const paid = record ? Number(record.paid) || 0 : 0;
                   const wage = record ? recordWage(record, rates.daily, rates.otHourly) : 0;
                   const daysValue = record ? Number(record.days) || 0 : 0;
-                  let chip = null;
                   let tone = '';
                   let amount = 0;
                   let payAmount = false;
                   if (record) {
                     if (daysValue > 0) {
-                      chip = trim(daysValue);
                       tone = 'work';
                       amount = wage;
                     } else if (record.status === 'leave') {
-                      chip = '离';
                       tone = 'leave';
                       amount = paid;
                       payAmount = paid > 0;
                     } else if (paid > 0) {
-                      chip = '收';
                       tone = 'pay';
                       amount = paid;
                       payAmount = true;
                     } else {
-                      chip = '休';
                       tone = 'rest';
                     }
                   }
                   return _jsxs('button', {
                     type: "button",
-                    className: `cal-day${isToday ? ' today' : ''}${future ? ' future' : ''}${record ? ' has' : ''}`,
+                    className: `cal-day${record ? ` ${tone}` : ''}${isToday ? ' today' : ''}${future ? ' future' : ''}`,
                     disabled: future,
                     'aria-label': `${cell.day}日${record ? ' 已记' : ''}`,
                     onClick: () => setEditing(record ? record : { projectId: activeProject.id, date: cell.key }),
  children: [
                     _jsx('span', { className: "cal-num", children: cell.day})
-                    , chip ? _jsx('span', { className: `cal-chip ${tone}`, children: chip }) : null
+                    , record ? _jsx('span', { className: `cal-dot ${tone}`, 'aria-hidden': "true"}) : null
                     , amount > 0 ? _jsx('span', { className: `cal-amount${payAmount ? ' pay' : ''}`, children: calYuan(amount)}) : null
                   ]}, cell.key);
                 })
