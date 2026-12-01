@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-192746';
-import { buildStatementImage } from './wage-image.js?v=20261201-192746';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-193138';
+import { buildStatementImage } from './wage-image.js?v=20261201-193138';
 
-const APP_VERSION = '2.4.2';
+const APP_VERSION = '2.5.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -883,6 +883,20 @@ export default function App() {
 
   const projectCount = projects.length;
   const lunarRange = lunarYearRange();
+  // 有面板打开时锁住底页滚动，手势只作用在面板里。
+  const sheetOpen = Boolean(
+    editing || menuProject || editingProject || exporting || aboutOpen || detailProject || batch
+  );
+
+  useEffect(() => {
+    if (!sheetOpen) return undefined;
+    const body = document.body;
+    const previous = body.style.overflow;
+    body.style.overflow = 'hidden';
+    return () => {
+      body.style.overflow = previous;
+    };
+  }, [sheetOpen]);
 
   /// 进项目时，如果当前翻到的月份在这个项目里没有记录，就跳到它最近有记录的月份。
   const openProject = (id) => {
@@ -906,7 +920,7 @@ export default function App() {
   };
 
   return (
-    _jsxs('main', { className: "page", children: [
+    _jsxs('main', { className: `page${sheetOpen ? ' sheet-open' : ''}`, children: [
       _jsx('div', { className: "view", children: 
       tab === 'work' ? (
         _jsxs(_Fragment, { children: [
