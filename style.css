@@ -2012,22 +2012,17 @@ select:focus-visible {
 }
 
 
-/* 月历里半天：半圆 —— 上午填左半、下午填右半 */
-.cal-day.half .cal-band.work {
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--work) 32%, transparent) 0 50%,
-    var(--fill) 50% 100%
-  );
+/* 月历里半天：半圆 —— 上午填上半、下午填下半，绿色和整天一样 */
+.cal-day.half-am .cal-band.work {
+  background: linear-gradient(180deg, var(--band) 0 50%, var(--fill) 50% 100%);
 }
 .cal-day.half-pm .cal-band.work {
-  background: linear-gradient(
-    90deg,
-    var(--fill) 0 50%,
-    color-mix(in srgb, var(--work) 32%, transparent) 50% 100%
-  );
+  background: linear-gradient(180deg, var(--fill) 0 50%, var(--band) 50% 100%);
 }
-.cal-day.work.half .cal-num { color: var(--band); }
+.cal-day.work.half .cal-num {
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 4px rgba(0, 0, 0, 0.25);
+}
 
 /* 月份标题也是个按钮：点一下回本月 */
 button.month-name {
