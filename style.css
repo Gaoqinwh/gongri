@@ -956,8 +956,31 @@ select:focus-visible {
   margin-top: 14px;
   padding: 14px 16px 13px;
   border-radius: 20px;
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: #fff;
+  background:
+    radial-gradient(130% 90% at 100% 0%, rgba(255, 255, 255, 0.2), transparent 58%),
+    linear-gradient(160deg, #2e6f52, #1c4936);
+  box-shadow: 0 18px 36px -22px rgba(24, 70, 52, 0.9);
 }
+
+@media (prefers-color-scheme: dark) {
+  .statcard {
+    background:
+      radial-gradient(130% 90% at 100% 0%, rgba(255, 255, 255, 0.12), transparent 58%),
+      linear-gradient(160deg, #2a6650, #153528);
+  }
+}
+
+.statcard .board-label { color: rgba(255, 255, 255, 0.75); }
+.statcard .stats-label { color: rgba(255, 255, 255, 0.62); }
+.statcard .stats-value { color: #fff; }
+.statcard .stats-value.pay { color: #a8d8f0; }
+.statcard .stats-balance {
+  border-top-color: rgba(255, 255, 255, 0.2);
+}
+.statcard .stats-balance span { color: rgba(255, 255, 255, 0.82); }
+.statcard .stats-balance b { color: #fff; }
+.statcard .board-action { color: var(--accent); }
 
 .board-stats {
   display: flex;
@@ -1580,9 +1603,10 @@ select:focus-visible {
   right: 0;
   background: var(--band);
 }
-.cal-band.work.start.both { border-radius: 12px; }
 .cal-band.work.start { border-radius: 12px 0 0 12px; }
 .cal-band.work.end { border-radius: 0 12px 12px 0; }
+.cal-band.work.start.end,
+.cal-band.work.both { border-radius: 12px; }
 .cal-band.off {
   left: 2px;
   right: 2px;
