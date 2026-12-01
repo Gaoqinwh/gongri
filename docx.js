@@ -124,6 +124,7 @@ function rowsTable(rows, fields = {}, groups = null) {
     days: fields.days !== false,
     overtime: fields.overtime !== false,
     wage: fields.wage !== false,
+    paid: fields.paid !== false,
     note: fields.note !== false,
   };
   const all = [
@@ -154,7 +155,7 @@ function rowsTable(rows, fields = {}, groups = null) {
 
   const body = [];
   const emitRow = (item) => {
-    const isPayment = item.note === '生活费';
+    const isPayment = Boolean(item.paid);
     const cells = cols.map((col, index) => {
       const width = widths[index];
       if (col.key === 'date') {
@@ -203,12 +204,12 @@ function rowsTable(rows, fields = {}, groups = null) {
           width
         );
       }
-      // 备注列：备注文字 + 生活费金额都放这一格
+      // 备注列：备注文字 + 生活费金额都放这一格（关掉「支账」就不带金额）
       const parts = [];
       if (item.note && item.note !== '无') {
         parts.push(run(item.note, { size: 17, color: isPayment ? PAY : MUTED }));
       }
-      if (item.paid) {
+      if (item.paid && show.paid) {
         parts.push(run(`${item.note && item.note !== '无' ? ' ' : ''}${item.paid}`, {
           size: 17,
           bold: true,
@@ -240,11 +241,13 @@ function rowsTable(rows, fields = {}, groups = null) {
         ])
       );
       group.rows.forEach(emitRow);
+      // 月合计也要跟着「内容」开关走，不然只想要工时的表会漏出金额
+      const raw = group.summary.raw || {};
       const bits = [];
-      if (group.summary.days) bits.push(`${group.summary.days} 个工日`);
-      if (group.summary.hours) bits.push(`加班 ${group.summary.hours} 小时`);
-      bits.push(`工资 ${group.summary.wage}`);
-      if (group.summary.paid !== '¥0.00') bits.push(`支账 ${group.summary.paid}`);
+      if (show.days && raw.days) bits.push(`${group.summary.days} 个工日`);
+      if (show.overtime && raw.hours) bits.push(`加班 ${group.summary.hours} 小时`);
+      if (show.wage) bits.push(`工资 ${group.summary.wage}`);
+      if (show.paid && raw.paid) bits.push(`支账 ${group.summary.paid}`);
       body.push(
         row([
           cell(
