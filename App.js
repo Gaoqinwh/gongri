@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-202723';
-import { buildStatementImage } from './wage-image.js?v=20261201-202723';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-203807';
+import { buildStatementImage } from './wage-image.js?v=20261201-203807';
 
-const APP_VERSION = '2.9.0';
+const APP_VERSION = '2.10.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -850,6 +850,76 @@ export default function App() {
       // 这段时间跨了年份，日期就带上年，免得同一天重复看不出是哪年。
       const multiYear = new Set(picked.map((record) => record.date.slice(0, 4))).size > 1;
 
+      const toRow = (record) => {
+        const date = fromISO(record.date);
+        const hours = overtimeHours(record.overtime);
+        const note =
+          record.note === 'am'
+            ? '上午上班'
+            : record.note === 'pm'
+              ? '下午上班'
+              : record.note === 'wage' || record.note === 'living'
+                ? '生活费'
+                : '无';
+        return {
+          date: `${
+            multiYear ? `${date.getFullYear()}年` : ''
+          }${date.getMonth() + 1}月${date.getDate()}日`,
+          // 只有收款的哪天不写「休息」，状态留空。
+          status:
+            record.status === 'rest' && isPaymentOnly(record)
+              ? '—'
+              : record.status === 'work'
+                ? '上班'
+                : record.status === 'leave'
+                  ? '离场'
+                  : '休息',
+          days: trim(Number(record.days) || 0),
+          hours: hours > 0 ? trim(hours) : '',
+          overtime: record.overtime
+            ? `${record.overtime.start}–${
+                record.overtime.end < record.overtime.start ? '次日 ' : ''
+              }${record.overtime.end}`
+            : '',
+          wage: yuan(recordWage(record, projectRate.daily, projectRate.otHourly)),
+          note,
+          paid: Number(record.paid) > 0 ? yuan(Number(record.paid)) : '',
+        };
+      };
+
+      // 按月分组，导出的 Word 里一个月一块，各带本月合计
+      const monthMap = new Map();
+      for (const record of picked) {
+        const key = record.date.slice(0, 7);
+        if (!monthMap.has(key)) monthMap.set(key, []);
+        monthMap.get(key).push(record);
+      }
+      const monthGroups = [...monthMap.entries()]
+        .sort((a, b) => (a[0] < b[0] ? -1 : 1))
+        .map(([key, list]) => {
+          const [year, monthNumber] = key.split('-').map(Number);
+          const mWage = list.reduce(
+            (sum, record) => sum + recordWage(record, projectRate.daily, projectRate.otHourly),
+            0
+          );
+          const mPaid = list.reduce((sum, record) => sum + (Number(record.paid) || 0), 0);
+          const mDays = list.reduce((sum, record) => sum + (Number(record.days) || 0), 0);
+          const mHours = list.reduce(
+            (sum, record) => sum + overtimeHours(record.overtime),
+            0
+          );
+          return {
+            label: `${year}年${monthNumber}月`,
+            rows: list.map(toRow),
+            summary: {
+              days: trim(round2(mDays)),
+              hours: trim(round2(mHours)),
+              wage: yuan(mWage),
+              paid: yuan(mPaid),
+            },
+          };
+        });
+
       sections.push({
         project: project.name || '未命名项目',
         periodLabel: label,
@@ -858,42 +928,8 @@ export default function App() {
           hourly: projectRate.daily > 0 ? yuan(projectRate.hourly) : '',
           otHourly: projectRate.daily > 0 ? yuan(projectRate.otHourly) : '',
         },
-        rows: picked.map((record) => {
-          const date = fromISO(record.date);
-          const hours = overtimeHours(record.overtime);
-          const note =
-            record.note === 'am'
-              ? '上午上班'
-              : record.note === 'pm'
-                ? '下午上班'
-                : record.note === 'wage' || record.note === 'living'
-                  ? '生活费'
-                  : '无';
-          return {
-            date: `${
-              multiYear ? `${date.getFullYear()}年` : ''
-            }${date.getMonth() + 1}月${date.getDate()}日`,
-            // 只有收款的哪天不写「休息」，状态留空。
-            status:
-              record.status === 'rest' && isPaymentOnly(record)
-                ? '—'
-                : record.status === 'work'
-                  ? '上班'
-                  : record.status === 'leave'
-                    ? '离场'
-                    : '休息',
-            days: trim(Number(record.days) || 0),
-            hours: hours > 0 ? trim(hours) : '',
-            overtime: record.overtime
-              ? `${record.overtime.start}–${
-                  record.overtime.end < record.overtime.start ? '次日 ' : ''
-                }${record.overtime.end}`
-              : '',
-            wage: yuan(recordWage(record, projectRate.daily, projectRate.otHourly)),
-            note,
-            paid: Number(record.paid) > 0 ? yuan(Number(record.paid)) : '',
-          };
-        }),
+        rows: picked.map(toRow),
+        months: monthGroups,
         month: {
           days: trim(picked.reduce((sum, record) => sum + (Number(record.days) || 0), 0)),
           hours: trim(
@@ -2315,7 +2351,6 @@ function ExportSheet({
               _jsx('button', { type: "button", className: format === 'docx' ? 'on' : '', 'aria-pressed': format === 'docx', onClick: () => setFormat('docx'), children: "Word"})
               , _jsx('button', { type: "button", className: format === 'image' ? 'on' : '', 'aria-pressed': format === 'image', onClick: () => setFormat('image'), children: "图片"})
             ]})
-            , _jsx('span', { className: "caption", children: format === 'image' ? '图片是汇总版，要看逐日明细请选 Word。' : 'Word 带逐日明细，老板可以直接核对。'})
           ]})
 
           , _jsxs('div', { className: "field choices-field", children: [
@@ -2348,6 +2383,8 @@ function ExportSheet({
             })
           )
         ]})
+
+        , _jsx('p', { className: "caption", children: format === 'image' ? '图片是汇总版，要看逐日明细请选 Word。' : 'Word 带逐日明细，按月分组，老板可以直接核对。'})
 
         , _jsx('div', { className: "group", children: 
           who === 'pick' ? (
