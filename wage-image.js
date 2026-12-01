@@ -28,14 +28,42 @@ export function buildStatementImage({ title, subtitle, fields = {}, sections, to
     balance: fields.balance !== false,
   };
 
+  const workMode = !show.wage && !show.paid && !show.balance;
+  // 所有项目都画出来，项目多了把画布加高，不再截断
+  const rowsShown = single ? [] : sections;
+  const singleRows = [];
+  if (single) {
+    if (workMode) {
+      if (show.days && show.overtime) singleRows.push({ label: '加班', value: `${only.hours} 小时` });
+      singleRows.push({ label: '上班', value: `${only.worked || 0} 天` });
+      singleRows.push({ label: '休息', value: `${only.rested || 0} 天` });
+    } else {
+      if (show.days) singleRows.push({ label: '工日', value: `${only.days} 天` });
+      if (show.overtime) singleRows.push({ label: '加班', value: `${only.hours} 小时` });
+      if (show.wage) singleRows.push({ label: '应得工资', value: yuan(only.wage) });
+      if (show.paid) singleRows.push({ label: '支账', value: yuan(only.paid) });
+    }
+  }
+  let cardHeight;
+  if (single) {
+    cardHeight = 250 + singleRows.length * 78 + (show.balance ? 200 : 40);
+  } else {
+    cardHeight = 502 + 56 * rowsShown.length + 40;
+  }
+  const canvasH = Math.max(1350, 420 + cardHeight + 150);
+  const cardTop =
+    canvasH === 1350
+      ? Math.max(420, 420 + Math.round((740 - cardHeight) / 2))
+      : 420;
+
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
-  canvas.height = 1350;
+  canvas.height = canvasH;
   const ctx = canvas.getContext('2d');
   if (!ctx) return Promise.reject(new Error('no canvas'));
 
   ctx.fillStyle = '#f3f2ee';
-  ctx.fillRect(0, 0, 1080, 1350);
+  ctx.fillRect(0, 0, 1080, canvasH);
 
   const gradient = ctx.createLinearGradient(0, 0, 1080, 500);
   gradient.addColorStop(0, '#31785a');
@@ -113,33 +141,6 @@ export function buildStatementImage({ title, subtitle, fields = {}, sections, to
     heroValue = '';
   }
 
-  const workMode = !show.wage && !show.paid && !show.balance;
-  const rowsShown = single ? 0 : sections.slice(0, 4);
-  const singleRows = [];
-  if (single) {
-    if (workMode) {
-      if (show.days && show.overtime) singleRows.push({ label: '加班', value: `${only.hours} 小时` });
-      singleRows.push({ label: '上班', value: `${only.worked || 0} 天` });
-      singleRows.push({ label: '休息', value: `${only.rested || 0} 天` });
-    } else {
-      if (show.days) singleRows.push({ label: '工日', value: `${only.days} 天` });
-      if (show.overtime) singleRows.push({ label: '加班', value: `${only.hours} 小时` });
-      if (show.wage) singleRows.push({ label: '应得工资', value: yuan(only.wage) });
-      if (show.paid) singleRows.push({ label: '支账', value: yuan(only.paid) });
-    }
-  }
-  let cardHeight;
-  if (single) {
-    cardHeight = 250 + singleRows.length * 78 + (show.balance ? 200 : 40);
-  } else {
-    cardHeight =
-      502 +
-      56 * rowsShown.length +
-      (sections.length > rowsShown.length ? 44 : 0) +
-      (show.wage || show.paid ? 0 : 0);
-  }
-
-  const cardTop = Math.max(420, 420 + Math.round((740 - cardHeight) / 2));
 
   ctx.save();
   ctx.shadowColor = 'rgba(20, 60, 44, 0.16)';
@@ -265,7 +266,7 @@ export function buildStatementImage({ title, subtitle, fields = {}, sections, to
   ctx.fillStyle = '#9a9a92';
   ctx.font = `26px ${FONT}`;
   ctx.textAlign = 'center';
-  ctx.fillText(`记工 · ${generatedAt}`, 540, 1250);
+  ctx.fillText(`记工 · ${generatedAt}`, 540, canvasH - 100);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob(
