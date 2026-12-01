@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-201623';
-import { buildStatementImage } from './wage-image.js?v=20261201-201623';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-202723';
+import { buildStatementImage } from './wage-image.js?v=20261201-202723';
 
-const APP_VERSION = '2.8.2';
+const APP_VERSION = '2.9.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -11,6 +11,7 @@ const RATES_KEY = 'gongri.rates.v1';
 const LIVING_KEY = 'gongri.migrate.living.v1';
 const APP_BUILD_KEY = 'gongri.web.build.v1';
 const MANUAL_KEY = 'gongri.inservice.v1';
+const PREIMPORT_KEY = 'gongri.preImport.v1';
 
 const pad = (value) => String(value).padStart(2, '0');
 const iso = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -285,7 +286,20 @@ export default function App() {
   });
   const [tab, setTab] = useState('work');
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [undoRecord, setUndoRecord] = useState(null);
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
+  const showToast = (text, action, label, duration) => {
+    setToast({ text, action, label });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(
+      () => setToast(null),
+      duration || (action ? 5200 : 2600)
+    );
+  };
+  const hideToast = () => {
+    setToast(null);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  };
   const [backupAt, setBackupAt] = useState(() => {
     try {
       return Number(localStorage.getItem('gongri.backupAt.v1')) || 0;
@@ -293,7 +307,6 @@ export default function App() {
       return 0;
     }
   });
-  const undoTimer = useRef(null);
   const [detailProject, setDetailProject] = useState(null);
   const [editing, setEditing] = useState(null);
   const [editingProject, setEditingProject] = useState(null);
@@ -548,17 +561,22 @@ export default function App() {
     setRecords((list) => list.filter((item) => item.id !== id));
     setEditing(null);
     if (target) {
-      setUndoRecord(target);
-      if (undoTimer.current) clearTimeout(undoTimer.current);
-      undoTimer.current = setTimeout(() => setUndoRecord(null), 4200);
+      showToast('已删除这条记录', () => {
+        setRecords((list) => [...list, target]);
+        hideToast();
+      }, '撤销');
     }
   };
 
-  const undoDelete = () => {
-    if (!undoRecord) return;
-    setRecords((list) => [...list, undoRecord]);
-    setUndoRecord(null);
-    if (undoTimer.current) clearTimeout(undoTimer.current);
+  const undoImport = () => {
+    try {
+      const snapshot = JSON.parse(localStorage.getItem(PREIMPORT_KEY));
+      if (!snapshot || !Array.isArray(snapshot.projects)) return;
+      localStorage.setItem(PROJECTS_KEY, JSON.stringify(snapshot.projects));
+      localStorage.setItem(KEY, JSON.stringify(snapshot.records));
+      localStorage.removeItem(PREIMPORT_KEY);
+      location.reload();
+    } catch (error) {}
   };
 
   const saveProject = (draft) => {
@@ -619,6 +637,7 @@ export default function App() {
       localStorage.setItem('gongri.backupAt.v1', String(now));
       setBackupAt(now);
     } catch (error) {}
+    showToast('已导出备份文件');
   };
 
   /// 从备份文件恢复，会覆盖当前所有项目和记录。
@@ -636,14 +655,38 @@ export default function App() {
       if (nextProjects.length === 0) throw new Error('no project');
       const ids = new Set(nextProjects.map((project) => project.id));
       const firstId = nextProjects[0].id;
-      const nextRecords = data.records
-        .filter((record) => record && typeof record.date === 'string')
-        .map((record) => {
-          const note = record.note === 'wage' ? 'living' : record.note;
-          return ids.has(record.projectId)
-            ? { ...record, note }
-            : { ...record, projectId: firstId, note };
+      // 逐条校验：日期、状态、工日、备注、金额、加班都归一化，重复 id 换新
+      const seenIds = new Set();
+      const nextRecords = [];
+      for (const raw of data.records) {
+        if (!raw || typeof raw.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date)) continue;
+        const status = raw.status === 'rest' || raw.status === 'leave' ? raw.status : 'work';
+        const days = status === 'work' ? Math.min(1, Math.max(0, Number(raw.days) || 0)) : 0;
+        const rawNote = raw.note === 'wage' ? 'living' : raw.note;
+        const note = rawNote === 'am' || rawNote === 'pm' || rawNote === 'living' ? rawNote : '';
+        const projectId = ids.has(raw.projectId) ? raw.projectId : firstId;
+        const overtime =
+          raw.overtime &&
+          typeof raw.overtime.start === 'string' &&
+          typeof raw.overtime.end === 'string'
+            ? { start: raw.overtime.start, end: raw.overtime.end }
+            : null;
+        const id =
+          typeof raw.id === 'string' && raw.id && !seenIds.has(raw.id)
+            ? raw.id
+            : `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+        seenIds.add(id);
+        nextRecords.push({
+          id,
+          projectId,
+          date: raw.date,
+          status,
+          days,
+          note,
+          paid: Math.max(0, Number(raw.paid) || 0),
+          overtime,
         });
+      }
       if (
         !confirm(
           `导入「${file.name}」？\n会覆盖当前 ${projects.length} 个项目、${records.length} 条记录，不能撤销。`
@@ -651,6 +694,7 @@ export default function App() {
       ) {
         return;
       }
+      localStorage.setItem(PREIMPORT_KEY, JSON.stringify({ projects, records }));
       localStorage.setItem(PROJECTS_KEY, JSON.stringify(nextProjects));
       localStorage.setItem(KEY, JSON.stringify(nextRecords));
       localStorage.setItem(ACTIVE_KEY, firstId);
@@ -753,7 +797,9 @@ export default function App() {
       });
       const who =
         sections.length === 1 ? safeFileName(sections[0].name) : `${sections.length}个项目`;
-      await saveFile(blob, `记工_${who}_${safeFileName(label)}.png`, 'image/png');
+      const result = await saveFile(blob, `记工_${who}_${safeFileName(label)}.png`, 'image/png');
+      if (result === 'cancelled') return false;
+      showToast('已导出图片');
       return true;
     } catch (e11) {
       alert('图片生成失败，请再试一次。');
@@ -807,6 +853,11 @@ export default function App() {
       sections.push({
         project: project.name || '未命名项目',
         periodLabel: label,
+        rate: {
+          daily: projectRate.daily > 0 ? yuan(projectRate.daily) : '',
+          hourly: projectRate.daily > 0 ? yuan(projectRate.hourly) : '',
+          otHourly: projectRate.daily > 0 ? yuan(projectRate.otHourly) : '',
+        },
         rows: picked.map((record) => {
           const date = fromISO(record.date);
           const hours = overtimeHours(record.overtime);
@@ -901,6 +952,7 @@ export default function App() {
     saveDocx(blob, filename)
       .then((result) => {
         if (result === 'cancelled') return;
+        showToast('已导出 Word 文档');
         setExporting(false);
       })
       .catch(() => alert('导出没有成功，请再试一次。'));
@@ -919,6 +971,25 @@ export default function App() {
   const sheetOpen = Boolean(
     editing || menuProject || editingProject || exporting || aboutOpen || detailProject || batch
   );
+
+  useEffect(() => {
+    let snapshot = null;
+    try {
+      snapshot = JSON.parse(localStorage.getItem(PREIMPORT_KEY));
+    } catch (error) {}
+    if (!snapshot || !Array.isArray(snapshot.projects)) return undefined;
+    setToast({ text: '已从备份导入', label: '撤销', action: undoImport });
+    toastTimer.current = setTimeout(() => {
+      setToast(null);
+      try {
+        localStorage.removeItem(PREIMPORT_KEY);
+      } catch (error) {}
+    }, 9000);
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (!sheetOpen) return undefined;
@@ -1199,10 +1270,10 @@ export default function App() {
       ]})
 
 
-      , undoRecord && (
+      , toast && (
         _jsxs('div', { className: "undo-toast", children: [
-          _jsx('span', { children: "已删除这条记录"})
-          , _jsx('button', { type: "button", onClick: undoDelete, children: "撤销"})
+          _jsx('span', { children: toast.text})
+          , toast.action && _jsx('button', { type: "button", onClick: toast.action, children: toast.label })
         ]})
       )
 
@@ -2225,7 +2296,7 @@ function ExportSheet({
                 type: "button",
                 className: who === 'all' ? 'on' : '', 'aria-pressed': who === 'all',
                 onClick: () => setWho('all'),
- children: "全部"
+ children: "全部时间"
 
               })
               , _jsx('button', {
@@ -2244,6 +2315,7 @@ function ExportSheet({
               _jsx('button', { type: "button", className: format === 'docx' ? 'on' : '', 'aria-pressed': format === 'docx', onClick: () => setFormat('docx'), children: "Word"})
               , _jsx('button', { type: "button", className: format === 'image' ? 'on' : '', 'aria-pressed': format === 'image', onClick: () => setFormat('image'), children: "图片"})
             ]})
+            , _jsx('span', { className: "caption", children: format === 'image' ? '图片是汇总版，要看逐日明细请选 Word。' : 'Word 带逐日明细，老板可以直接核对。'})
           ]})
 
           , _jsxs('div', { className: "field choices-field", children: [
