@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-210138';
-import { buildStatementImage } from './wage-image.js?v=20261201-210138';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-232959';
+import { buildStatementImage } from './wage-image.js?v=20261201-232959';
 
-const APP_VERSION = '2.10.4';
+const APP_VERSION = '2.11.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -104,15 +104,27 @@ function overtimeHours(overtime) {
 }
 
 /// 只有收款（发生活费）、没有工日和加班的记录。
+/// 上午 / 下午：新记录存在 half，旧记录还在 note 里。
+const recordHalf = (record) => {
+  if (record.half === 'am' || record.half === 'pm') return record.half;
+  if (record.note === 'am' || record.note === 'pm') return record.note;
+  return null;
+};
+const recordLiving = (record) => record.note === 'living' || record.note === 'wage';
+
 const isPaymentOnly = (record) =>
   (Number(record.paid) || 0) > 0 &&
   (Number(record.days) || 0) === 0 &&
   overtimeHours(record.overtime) === 0;
 
 /// 一条记录的工资：工日 × 日薪 + 加班小时 × 加班时薪，按分取整。
+/// 记录里存了当时的费率就用它，改日薪不会回头改旧账。
 function recordWage(record, daily, otHourly) {
   const days = Number(record.days) || 0;
-  return round2(days * daily + overtimeHours(record.overtime) * otHourly);
+  const dayRate = Number(record.daily) > 0 ? Number(record.daily) : daily;
+  const otRate =
+    record.otHourly === 0 || Number(record.otHourly) > 0 ? Number(record.otHourly) : otHourly;
+  return round2(days * dayRate + overtimeHours(record.overtime) * otRate);
 }
 
 /// 一个项目的日薪、工时和两个时薪：时薪按正常工时折，加班时薪按加班折算小时折。
@@ -209,6 +221,17 @@ function loadInitialData() {
     return { ...record, projectId: firstId };
   });
 
+  // 老记录没有费率快照：用现在的费率补一次，之后改日薪不再回头改旧账
+  let rateStamped = false;
+  const withRates = withProject.map((record) => {
+    if (Number(record.daily) > 0) return record;
+    const project = projects.find((item) => item.id === record.projectId);
+    const rates = projectRates(project);
+    if (!(rates.daily > 0)) return record;
+    rateStamped = true;
+    return { ...record, daily: rates.daily, otHourly: rates.otHourly };
+  });
+
   const savedActive = (() => {
     try {
       return localStorage.getItem(ACTIVE_KEY);
@@ -218,13 +241,17 @@ function loadInitialData() {
   })();
   const activeId = projects.some((project) => project.id === savedActive) ? savedActive : firstId;
 
-  if (!migrated || stamped) {
-    localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+  try {
+    if (!migrated || stamped) {
+      localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+    }
+    if (stamped || rateStamped) localStorage.setItem(KEY, JSON.stringify(withRates));
+    localStorage.setItem(ACTIVE_KEY, activeId);
+  } catch (e8) {
+    // 隐私模式 / 配额满：先照常跑，不白屏
   }
-  if (stamped) localStorage.setItem(KEY, JSON.stringify(withProject));
-  localStorage.setItem(ACTIVE_KEY, activeId);
 
-  return { projects, records: withProject, activeId };
+  return { projects, records: withRates, activeId };
 }
 
 /// 发工资、生活费统一成生活费：旧记录的 note 一次性改掉。
@@ -542,14 +569,27 @@ export default function App() {
   const backToNow = () => setCursor({ y: now.getFullYear(), m: now.getMonth() });
 
   const save = (record) => {
+    // 记下这条记录当时的费率，以后改日薪不会回头改旧账
+    const ownProject = projects.find((item) => item.id === record.projectId);
+    const ownRates = projectRates(ownProject);
+    const nextRecord = {
+      ...record,
+      daily: Number(record.daily) > 0 ? record.daily : ownRates.daily > 0 ? ownRates.daily : undefined,
+      otHourly:
+        record.otHourly === 0 || Number(record.otHourly) > 0
+          ? record.otHourly
+          : ownRates.daily > 0
+            ? ownRates.otHourly
+            : undefined,
+    };
     // 同一个项目里一天只留一条：同一天的旧记录被这条替换。
     setRecords((list) => [
       ...list.filter(
         (item) =>
-          item.id !== record.id &&
-          !(item.projectId === record.projectId && item.date === record.date)
+          item.id !== nextRecord.id &&
+          !(item.projectId === nextRecord.projectId && item.date === nextRecord.date)
       ),
-      record,
+      nextRecord,
     ]);
     const [y, m] = record.date.split('-').map(Number);
     setCursor({ y, m: m - 1 });
@@ -631,7 +671,8 @@ export default function App() {
       records,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    await saveFile(blob, `记工数据_${todayISO()}.json`, 'application/json');
+    const result = await saveFile(blob, `记工数据_${todayISO()}.json`, 'application/json');
+    if (result === 'cancelled') return;
     try {
       const now = Date.now();
       localStorage.setItem('gongri.backupAt.v1', String(now));
@@ -662,13 +703,19 @@ export default function App() {
         if (!raw || typeof raw.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date)) continue;
         const status = raw.status === 'rest' || raw.status === 'leave' ? raw.status : 'work';
         const days = status === 'work' ? Math.min(1, Math.max(0, Number(raw.days) || 0)) : 0;
-        const rawNote = raw.note === 'wage' ? 'living' : raw.note;
-        const note = rawNote === 'am' || rawNote === 'pm' || rawNote === 'living' ? rawNote : '';
+        const rawHalf =
+          raw.half === 'am' || raw.half === 'pm'
+            ? raw.half
+            : raw.note === 'am' || raw.note === 'pm'
+              ? raw.note
+              : null;
+        const note = raw.note === 'living' || raw.note === 'wage' ? 'living' : '';
         const projectId = ids.has(raw.projectId) ? raw.projectId : firstId;
+        // 加班时间必须是 HH:MM，坏一条就会让工资变成 NaN
+        const timeOk = (value) =>
+          typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
         const overtime =
-          raw.overtime &&
-          typeof raw.overtime.start === 'string' &&
-          typeof raw.overtime.end === 'string'
+          raw.overtime && timeOk(raw.overtime.start) && timeOk(raw.overtime.end)
             ? { start: raw.overtime.start, end: raw.overtime.end }
             : null;
         const id =
@@ -682,9 +729,13 @@ export default function App() {
           date: raw.date,
           status,
           days,
+          half: rawHalf,
           note,
           paid: Math.max(0, Number(raw.paid) || 0),
           overtime,
+          daily: Number(raw.daily) > 0 ? Number(raw.daily) : undefined,
+          otHourly:
+            raw.otHourly === 0 || Number(raw.otHourly) > 0 ? Number(raw.otHourly) : undefined,
         });
       }
       if (
@@ -853,14 +904,12 @@ export default function App() {
       const toRow = (record) => {
         const date = fromISO(record.date);
         const hours = overtimeHours(record.overtime);
-        const note =
-          record.note === 'am'
-            ? '上午上班'
-            : record.note === 'pm'
-              ? '下午上班'
-              : record.note === 'wage' || record.note === 'living'
-                ? '生活费'
-                : '无';
+        const halfLabel =
+          recordHalf(record) === 'am' ? '上午上班' : recordHalf(record) === 'pm' ? '下午上班' : '';
+        const noteParts = [];
+        if (halfLabel) noteParts.push(halfLabel);
+        if (recordLiving(record)) noteParts.push('生活费');
+        const note = noteParts.length ? noteParts.join(' · ') : '无';
         return {
           date: `${
             multiYear ? `${date.getFullYear()}年` : ''
@@ -916,6 +965,12 @@ export default function App() {
               hours: trim(round2(mHours)),
               wage: yuan(mWage),
               paid: yuan(mPaid),
+              raw: {
+                days: round2(mDays),
+                hours: round2(mHours),
+                wage: round2(mWage),
+                paid: round2(mPaid),
+              },
             },
           };
         });
@@ -1024,15 +1079,14 @@ export default function App() {
     } catch (error) {}
     if (!snapshot || !Array.isArray(snapshot.projects)) return undefined;
     setToast({ text: '已从备份导入', label: '撤销', action: undoImport });
-    toastTimer.current = setTimeout(() => {
+    // 用独立定时器：别让 showToast/hideToast 把这个清理掉
+    const importTimer = setTimeout(() => {
       setToast(null);
       try {
         localStorage.removeItem(PREIMPORT_KEY);
       } catch (error) {}
     }, 9000);
-    return () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-    };
+    return () => clearTimeout(importTimer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1070,112 +1124,134 @@ export default function App() {
   return (
     _jsxs('main', { className: `page${sheetOpen ? ' sheet-open' : ''}`, children: [
       _jsx('div', { className: "view", children: 
-      tab === 'work' ? (
+        tab === 'work' ? (
         _jsxs(_Fragment, { children: [
           _jsxs('div', { className: "month-nav", children: [
-            _jsx('button', {
-              className: "month-arrow",
-              'aria-label': "上个月",
-              onClick: () => shift(-1),
-              disabled: !hasPrevMonth,
- children: 
+            _jsx('button', { className: "month-arrow", 'aria-label': "上个月", onClick: () => shift(-1), disabled: !hasPrevMonth, children: 
               _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
                 _jsx('path', { d: "M14.5 5.5 8 12l6.5 6.5"    , fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round",} )
               })
             })
-            , _jsx('button', {
-              type: "button",
-              className: "month-name",
-              onClick: backToNow,
-              'aria-label': "回到本月",
- children: 
-              _jsxs(_Fragment, { children: [cursor.y, "年", cursor.m + 1, "月"]})
+            , _jsx('button', { type: "button", className: "month-name", onClick: backToNow, 'aria-label': "回到本月", children: 
+              _jsxs(_Fragment, { children: [
+                cursor.y, "年"
+
+                , cursor.m + 1, "月"
+
+              ]})
             })
-            , _jsx('button', {
-              className: "month-arrow",
-              'aria-label': "下个月",
-              onClick: () => shift(1),
-              disabled: !hasNextMonth,
- children: 
+            , _jsx('button', { className: "month-arrow", 'aria-label': "下个月", onClick: () => shift(1), disabled: !hasNextMonth, children: 
               _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
                 _jsx('path', { d: "M9.5 5.5 16 12l-6.5 6.5"    , fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round",} )
               })
             })
           ]})
-
           , _jsx('div', { className: "project-line", children: 
-            _jsx('span', { className: "project-line-name", children: activeProject.name || '设置项目名称'})
+            _jsx('span', { className: "project-line-name", children: 
+              activeProject.name || '设置项目名称'
+            })
           })
-
           , inServiceProject && inServiceProject.id !== activeProject.id && (
-            _jsxs('button', {
-              type: "button",
-              className: "back-inservice",
-              onClick: () => openProject(inServiceProject.id),
- children: [
+            _jsxs('button', { type: "button", className: "back-inservice", onClick: () => openProject(inServiceProject.id), children: [
               _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
                 _jsx('path', { d: "M14.5 5.5 8 12l6.5 6.5"    , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
               })
               , `回到在职 · ${splitProjectName(inServiceProject.name).main || '未命名项目'}`
             ]})
           )
-
           , _jsx('section', { className: "statcard", children: 
             _jsxs('div', { className: "board-stats", children: [
               _jsxs('div', { className: "board-head", children: [
-                _jsx('span', { className: "board-label", children: "本月统计"})
+                _jsx('span', { className: "board-label", children: "本月统计"
+
+                })
                 , _jsxs('button', { type: "button", className: "board-action", onClick: openBatch, children: [
                   _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-                    _jsx('path', { d: "M8 3v3M16 3v3M4 9h16M6 5h12a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" , fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round",} )
+                    _jsx('path', { d: "M8 3v3M16 3v3M4 9h16M6 5h12a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"                        , fill: "none", stroke: "currentColor", strokeWidth: "1.8", strokeLinecap: "round", strokeLinejoin: "round",} )
                   }), "补记"
 
                 ]})
               ]})
               , _jsxs('div', { className: "stats-grid", children: [
                 _jsxs('div', { className: "stats-cell", children: [
-                  _jsx('span', { className: "stats-label", children: "工日"})
-                  , _jsx('b', { className: "stats-value", children: trim(totalDays)})
+                  _jsx('span', { className: "stats-label", children: "工日"
+
+                  })
+                  , _jsx('b', { className: "stats-value", children: 
+                    trim(totalDays)
+                  })
                 ]})
                 , _jsxs('div', { className: "stats-cell", children: [
-                  _jsx('span', { className: "stats-label", children: "加班"})
-                  , _jsx('b', { className: "stats-value", children: `${trim(totalHours)} 小时`})
+                  _jsx('span', { className: "stats-label", children: "加班"
+
+                  })
+                  , _jsx('b', { className: "stats-value", children: 
+                    `${trim(totalHours)} 小时`
+                  })
                 ]})
                 , _jsxs('div', { className: "stats-cell", children: [
-                  _jsx('span', { className: "stats-label", children: "工资"})
-                  , _jsx('b', { className: "stats-value", children: yuan(totalWage)})
+                  _jsx('span', { className: "stats-label", children: "工资"
+
+                  })
+                  , _jsx('b', { className: "stats-value", children: 
+                    yuan(totalWage)
+                  })
                 ]})
                 , _jsxs('div', { className: "stats-cell", children: [
-                  _jsx('span', { className: "stats-label", children: "支账"})
-                  , _jsx('b', { className: "stats-value pay", children: yuan(totalPaid)})
+                  _jsx('span', { className: "stats-label", children: "支账"
+
+                  })
+                  , _jsx('b', { className: "stats-value pay" , children: 
+                    yuan(totalPaid)
+                  })
                 ]})
               ]})
-
               , _jsxs('div', { className: "stats-balance", children: [
-                _jsx('span', { children: monthBalance >= 0 ? '本月应得余额' : '本月支账'})
-                , _jsx('b', { children: yuan(monthBalance >= 0 ? monthBalance : totalPaid)})
+                _jsx('span', { children: 
+                  monthBalance >= 0 ? '本月应得余额' : '本月支账'
+                })
+                , _jsx('b', { children: 
+                  yuan(monthBalance >= 0 ? monthBalance : totalPaid)
+                })
               ]})
             ]})
           })
-
           , _jsxs('div', { className: "view-toggle", children: [
-            _jsx('button', { type: "button", className: calMode ? '' : 'on', 'aria-pressed': !calMode, onClick: () => chooseView('list'), children: "列表"})
-            , _jsx('button', { type: "button", className: calMode ? 'on' : '', 'aria-pressed': calMode, onClick: () => chooseView('cal'), children: "月历"})
-          ]})
+            _jsx('button', { type: "button", className: calMode ? '' : 'on', 'aria-pressed': !calMode, onClick: () => chooseView('list'), children: "列表"
 
+            })
+            , _jsx('button', { type: "button", className: calMode ? 'on' : '', 'aria-pressed': calMode, onClick: () => chooseView('cal'), children: "月历"
+
+            })
+          ]})
           , calMode ? (
             _jsxs('section', { className: "calcard", children: [
               _jsxs('div', { className: "cal-week", children: [
-                _jsx('span', { children: "一"})
-                , _jsx('span', { children: "二"})
-                , _jsx('span', { children: "三"})
-                , _jsx('span', { children: "四"})
-                , _jsx('span', { children: "五"})
-                , _jsx('span', { children: "六"})
-                , _jsx('span', { children: "日"})
+                _jsx('span', { children: "一"
+
+                })
+                , _jsx('span', { children: "二"
+
+                })
+                , _jsx('span', { children: "三"
+
+                })
+                , _jsx('span', { children: "四"
+
+                })
+                , _jsx('span', { children: "五"
+
+                })
+                , _jsx('span', { children: "六"
+
+                })
+                , _jsx('span', { children: "日"
+
+                })
               ]})
               , _jsx('div', { className: "cal-grid", children: 
                 calendarCells.map((cell, index) => {
-                  if (!cell) return _jsx('span', { className: "cal-pad", 'aria-hidden': "true"}, `pad-${index}`);
+                  if (!cell) return _jsx('span', { className: "cal-pad", 'aria-hidden': "true",}, `pad-${index}` );
                   const record = cell.record;
                   const isToday = cell.key === todayISO();
                   const future = cell.key > todayISO();
@@ -1185,43 +1261,53 @@ export default function App() {
                   const isWorkDay = Boolean(record) && daysValue > 0;
                   const halfDay = isWorkDay && daysValue < 1;
                   const bandTone = isWorkDay ? 'work' : 'off';
-                  return _jsxs('div', {
-                    className: `cal-day${record ? ` ${bandTone}${halfDay ? (record.note === 'pm' ? ' half half-pm' : ' half half-am') : ''}` : ''}${isToday ? ' today' : ''}${future ? ' future' : ''}`,
- children: [
-                    record ? _jsx('span', { className: `cal-band ${bandTone}`, 'aria-hidden': "true"}) : null
-                    , _jsx('span', { className: "cal-num", children: cell.day})
+                  return _jsxs('div', { className: `cal-day${record ? ` ${bandTone}${halfDay ? (recordHalf(record) === 'pm' ? ' half half-pm' : ' half half-am') : ''}` : ''}${isToday ? ' today' : ''}${future ? ' future' : ''}`, children: [
+                    record ? _jsx('span', { className: `cal-band ${bandTone}`, 'aria-hidden': "true",} ) : null
+                    , _jsx('span', { className: "cal-num", children: 
+                      cell.day
+                    })
                   ]}, cell.key);
                 })
               })
             ]})
           ) : (
             _jsxs('section', { className: "board", children: [
-            _jsxs('div', { className: "thead", children: [
-              _jsx('span', { children: "日期"})
-              , _jsx('span', { children: "状态"})
-              , _jsx('span', { className: "num", children: "工日"})
-              , _jsx('span', { className: "num", children: "加班"})
-              , _jsx('span', { className: "num", children: "工资"})
-              , _jsx('span', { className: "num", children: "备注"})
-            ]})
+              _jsxs('div', { className: "thead", children: [
+              _jsx('span', { children: "日期"
 
-            , monthRecords.length > 0 ? (
+              })
+              , _jsx('span', { children: "状态"
+
+              })
+              , _jsx('span', { className: "num", children: "工日"
+
+              })
+              , _jsx('span', { className: "num", children: "加班"
+
+              })
+              , _jsx('span', { className: "num", children: "工资"
+
+              })
+              , _jsx('span', { className: "num", children: "备注"
+
+              })
+            ]})
+              , monthRecords.length > 0 ? (
               _jsx('ul', { className: "rows", children: 
                 monthRecords.map((record) => (
                   _jsx('li', { children: 
-                    _jsx(Row, {
-                      record: record,
-                      daily: rates.daily,
-                      otHourly: rates.otHourly,
-                      onOpen: () => setEditing(record),}
-                    )
+                    _jsx(Row, { record: record, daily: rates.daily, otHourly: rates.otHourly, onOpen: () => setEditing(record),} )
                   }, record.id)
                 ))
               }, monthKey)
             ) : (
               _jsxs('div', { className: "empty", children: [
-                _jsx('span', { className: "empty-icon", 'aria-hidden': "true", children: "📒"})
-                , _jsx('p', { children: "这个月还没有记录"})
+                _jsx('span', { className: "empty-icon", 'aria-hidden': "true", children: "📒"
+
+                })
+                , _jsx('p', { children: "这个月还没有记录"
+
+                })
                 , _jsx('p', { className: "empty-hint", children: 
                   rates.daily > 0
                     ? '点下面的“记一笔”，把上班、半天或休息记上。'
@@ -1229,34 +1315,18 @@ export default function App() {
                 })
               ]})
             )
-          ]})
+            ]})
           )
-
         ]})
       ) : (
         _jsxs(_Fragment, { children: [
-          _jsx(HomeSummary, {
-            projects: projects,
-            records: records,
-            yearStart: lunarRange.start,
-            yearEnd: lunarRange.end,}
-          )
-
+          _jsx(HomeSummary, { projects: projects, records: records, yearStart: lunarRange.start, yearEnd: lunarRange.end,} )
           , _jsxs('div', { className: "cards", children: [
             projects.map((project) => (
-              _jsx(SwipeRow, {
-                onDelete: () => askDeleteProject(project),
-                disabled: projects.length <= 1,
-                children: _jsx(ProjectCard, {
-                  project: project,
-                  records: records,
-                  active: project.id === inServiceId,
-                  showState: true,
-                  onOpen: () => setDetailProject(project),
-                  onMenu: () => setMenuProject(project),})}, project.id
-              )
+              _jsx(SwipeRow, { onDelete: () => askDeleteProject(project), disabled: projects.length <= 1, children: 
+                _jsx(ProjectCard, { project: project, records: records, active: project.id === inServiceId, showState: true, onOpen: () => setDetailProject(project), onMenu: () => setMenuProject(project),} )
+              }, project.id)
             ))
-
             , _jsxs('button', { className: "add-project", onClick: () => setEditingProject({ project: null }), children: [
               _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
                 _jsx('path', { d: "M12 5v14M5 12h14"  , stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", fill: "none",} )
@@ -1264,180 +1334,111 @@ export default function App() {
 
             ]})
           ]})
-
           , _jsxs('section', { className: "mine-actions", children: [
             _jsxs('button', { type: "button", className: "mine-row", onClick: () => setExporting(true), children: [
-              _jsx('span', { children: "导出备份"})
+              _jsx('span', { children: "导出备份"
+
+              })
               , _jsxs('span', { className: "mine-row-extra", children: [
-                _jsx('span', { className: backupStale ? 'stale' : '', children: backupLabel })
+                _jsx('span', { className: backupStale ? 'stale' : '', children: 
+                  backupLabel
+                })
                 , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-                  _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
+                  _jsx('path', { d: "M9 6l6 6-6 6"   , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
                 })
               ]})
             ]})
             , _jsxs('button', { type: "button", className: "mine-row", onClick: () => setAboutOpen(true), children: [
-              _jsx('span', { children: "关于"})
+              _jsx('span', { children: "关于"
+
+              })
               , _jsxs('span', { className: "mine-row-extra", children: [
                 `v${APP_VERSION}`
                 , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-                  _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
+                  _jsx('path', { d: "M9 6l6 6-6 6"   , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
                 })
               ]})
             ]})
           ]})
-
         ]})
       )
       }, tab)
-
       , tab === 'work' && (
-        _jsxs('div', { className: "bottombar", children: [
+        _jsx('div', { className: "bottombar", children: 
           _jsxs('button', { className: "add", onClick: openAdd, children: [
             _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
               _jsx('path', { d: "M12 5v14M5 12h14"  , stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", fill: "none",} )
             }), "记一笔"
 
           ]})
-        ]})
+        })
       )
-
       , _jsxs('nav', { className: `tabbar${tab === 'mine' ? ' mine' : ''}`, children: [
-        _jsx('span', { className: "tab-ind", 'aria-hidden': "true"})
-        , _jsxs('button', {
-          type: "button",
-          className: tab === 'work' ? 'on' : '',
-          'aria-pressed': tab === 'work',
-          onClick: () => setTab('work'),
- children: [
+        _jsx('span', { className: "tab-ind", 'aria-hidden': "true",} )
+        , _jsxs('button', { type: "button", className: tab === 'work' ? 'on' : '', 'aria-pressed': tab === 'work', onClick: () => setTab('work'), children: [
           _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-            _jsx('path', { d: "M4 10 12 3.5 20 10v9.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1Z" , fill: "none", stroke: "currentColor", strokeWidth: "1.9", strokeLinejoin: "round",} )
+            _jsx('path', { d: "M4 10 12 3.5 20 10v9.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1Z"              , fill: "none", stroke: "currentColor", strokeWidth: "1.9", strokeLinejoin: "round",} )
           }), "记工"
 
         ]})
-        , _jsxs('button', {
-          type: "button",
-          className: tab === 'mine' ? 'on' : '',
-          'aria-pressed': tab === 'mine',
-          onClick: () => setTab('mine'),
- children: [
+        , _jsxs('button', { type: "button", className: tab === 'mine' ? 'on' : '', 'aria-pressed': tab === 'mine', onClick: () => setTab('mine'), children: [
           _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-            _jsx('path', { d: "M12 12.5a4.25 4.25 0 1 0 0-8.5 4.25 4.25 0 0 0 0 8.5ZM4.5 20.5a7.5 7.5 0 0 1 15 0"     , fill: "none", stroke: "currentColor", strokeWidth: "1.9", strokeLinecap: "round",} )
+            _jsx('path', { d: "M12 12.5a4.25 4.25 0 1 0 0-8.5 4.25 4.25 0 0 0 0 8.5ZM4.5 20.5a7.5 7.5 0 0 1 15 0"                    , fill: "none", stroke: "currentColor", strokeWidth: "1.9", strokeLinecap: "round",} )
           }), "我的"
 
         ]})
       ]})
-
-
       , toast && (
         _jsxs('div', { className: "undo-toast", children: [
-          _jsx('span', { children: toast.text})
-          , toast.action && _jsx('button', { type: "button", onClick: toast.action, children: toast.label })
+          _jsx('span', { children: 
+            toast.text
+          })
+          , toast.action && _jsx('button', { type: "button", onClick: toast.action, children: 
+            toast.label
+          })
         ]})
       )
-
       , editing && (
-        _jsx(Editor, {
-          record: editing,
-          records: records,
-          daily: rates.daily,
-          otHourly: rates.otHourly,
-          onSave: save,
-          onDelete: remove,
-          onClose: () => setEditing(null),}
-        )
+        _jsx(Editor, { record: editing, records: records, daily: rates.daily, otHourly: rates.otHourly, onSave: save, onDelete: remove, onClose: () => setEditing(null),} )
       )
-
       , menuProject && (
-        _jsx(ProjectMenu, {
-          project: menuProject,
-          canDelete: projectCount > 1,
-          active: menuProject.id === inServiceId,
-          onSetActive: () => {
+        _jsx(ProjectMenu, { project: menuProject, canDelete: projectCount > 1, active: menuProject.id === inServiceId, onSetActive: () => {
             const target = menuProject;
             setManualInService({ id: target.id, date: todayISO() });
             setActiveId(target.id);
             setMenuProject(null);
-          },
-          onEdit: () => {
+          }, onEdit: () => {
             const target = menuProject;
             setMenuProject(null);
             setEditingProject({ project: target });
-          },
-          onDelete: () => askDeleteProject(menuProject),
-          onClose: () => setMenuProject(null),}
-        )
+          }, onDelete: () => askDeleteProject(menuProject), onClose: () => setMenuProject(null),} )
       )
-
       , editingProject && (
-        _jsx(ProjectSheet, {
-          project: editingProject.project,
-          canDelete: projectCount > 1,
-          recordCount: editingProject.project
+        _jsx(ProjectSheet, { project: editingProject.project, canDelete: projectCount > 1, recordCount: editingProject.project
             ? records.filter((record) => record.projectId === editingProject.project.id).length
-            : 0,
-          onSave: saveProject,
-          onDelete: deleteProject,
-          onClose: () => setEditingProject(null),}
-        )
+            : 0, onSave: saveProject, onDelete: deleteProject, onClose: () => setEditingProject(null),} )
       )
-
       , exporting && (
-        _jsx(ExportSheet, {
-          projects: projects,
-          records: records,
-          defaultProjectId: activeProject.id,
-          defaultMonth: monthKey,
-          onExport: runExport,
-          onExportData: exportData,
-          onImport: () => importRef.current && importRef.current.click(),
-          onExportImage: runImageExport,
-          onClose: () => setExporting(false),}
-        )
+        _jsx(ExportSheet, { projects: projects, records: records, defaultProjectId: activeProject.id, defaultMonth: monthKey, onExport: runExport, onExportData: exportData, onImport: () => importRef.current && importRef.current.click(), onExportImage: runImageExport, onClose: () => setExporting(false),} )
       )
-
       , detailProject && (
-        _jsx(ProjectDetailSheet, {
-          project: detailProject,
-          records: records,
-          active: detailProject.id === inServiceId,
-          onEdit: () => {
+        _jsx(ProjectDetailSheet, { project: detailProject, records: records, active: detailProject.id === inServiceId, onEdit: () => {
             const target = detailProject;
             setDetailProject(null);
             setEditingProject({ project: target });
-          },
-          onOpenWork: () => {
+          }, onOpenWork: () => {
             const target = detailProject;
             setDetailProject(null);
             openProject(target.id);
-          },
-          onClose: () => setDetailProject(null),}
-        )
+          }, onClose: () => setDetailProject(null),} )
       )
-
       , aboutOpen && (
-        _jsx(AboutSheet, { onClose: () => setAboutOpen(false)} )
+        _jsx(AboutSheet, { onClose: () => setAboutOpen(false),} )
       )
-
       , batch && (
-        _jsx(BatchSheet, {
-          projectId: activeProject.id,
-          projectName: activeProject.name,
-          defaultStart: batch.start,
-          defaultEnd: batch.end,
-          records: records,
-          onSave: saveBatch,
-          onClose: () => setBatch(null),}
-        )
+        _jsx(BatchSheet, { projectId: activeProject.id, projectName: activeProject.name, defaultStart: batch.start, defaultEnd: batch.end, records: records, onSave: saveBatch, onClose: () => setBatch(null),} )
       )
-
-      , _jsx('input', {
-        ref: importRef,
-        type: "file",
-        accept: ".json,application/json",
-        hidden: true,
-        onChange: importData,}
-      )
-
+      , _jsx('input', { ref: importRef, type: "file", accept: ".json,application/json", hidden: true, onChange: importData,} )
       , booting && _jsx(Splash, { version: APP_VERSION, onDone: () => setBooting(false),} )
     ]})
   );
@@ -1468,12 +1469,18 @@ function HomeSummary({ projects, records, yearStart, yearEnd }) {
 
   return (
     _jsxs('section', { className: "summary homesum" , children: [
-      _jsx('p', { className: "summary-label", children: negative ? '支账' : '本年度总应得余额'})
+      _jsx('p', { className: "summary-label", children: 
+        negative ? '支账' : '本年度总应得余额'
+      })
       , _jsx('div', { className: "summary-number", children: 
         _jsxs('b', { style: { fontSize: `min(14vw, ${shownSize}px)` }, children: [
-          _jsx('span', { className: "cur", children: "¥"})
+          _jsx('span', { className: "cur", children: "¥"
+
+          })
           , shownText
-          , _jsx('span', { className: "unit", children: "元"})
+          , _jsx('span', { className: "unit", children: "元"
+
+          })
         ]})
       })
       , _jsx('p', { className: "homesum-split", children: 
@@ -1530,14 +1537,16 @@ function Splash({ version, onDone }) {
   }, [onDone]);
 
   return (
-    _jsxs('div', {
-      className: `splash${leaving ? ' leaving' : ''}`,
-      onClick: onDone,
-      role: "presentation",
- children: [
-      _jsx('span', { className: "splash-mark", 'aria-hidden': "true", children: "📒"})
-      , _jsx('p', { className: "splash-name", children: "记工"})
-      , _jsx('p', { className: "splash-version", children: `v${version}`})
+    _jsxs('div', { className: `splash${leaving ? ' leaving' : ''}`, onClick: onDone, role: "presentation", children: [
+      _jsx('span', { className: "splash-mark", 'aria-hidden': "true", children: "📒"
+
+      })
+      , _jsx('p', { className: "splash-name", children: "记工"
+
+      })
+      , _jsx('p', { className: "splash-version", children: 
+        `v${version}`
+      })
     ]})
   );
 }
@@ -1642,11 +1651,17 @@ function SwipeRow({ children, onDelete, disabled }) {
 
   return (
     _jsxs('div', { className: `swipe-row${dx !== 0 || dragging ? ' swiping' : ''}`, onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up, onPointerLeave: up, onClickCapture: clickCapture, children: [
-      _jsx('button', { type: "button", className: "swipe-del", onClick: onDelete, 'aria-hidden': dx === 0 ? "true" : undefined, tabIndex: dx === 0 ? -1 : undefined, children: [
-        _jsx('span', { children: "删除"})
-        , _jsx('span', { children: "删除"})
+      _jsxs('button', { type: "button", className: "swipe-del", onClick: onDelete, 'aria-hidden': dx === 0 ? "true" : undefined, tabIndex: dx === 0 ? -1 : undefined, children: [
+        _jsx('span', { children: "删除"
+
+        })
+        , _jsx('span', { children: "删除"
+
+        })
       ]})
-      , _jsx('div', { className: `swipe-content${dragging ? ' dragging' : ''}`, style: { transform: `translateX(${dx}px)` }, children: children })
+      , _jsx('div', { className: `swipe-content${dragging ? ' dragging' : ''}`, style: { transform: `translateX(${dx}px)` }, children: 
+        children
+      })
     ]})
   );
 }
@@ -1672,37 +1687,41 @@ function ProjectCard({ project, records, onOpen, onEdit, onMenu, active, showSta
   const displaySize = Math.min(60, Math.floor(535 / Math.max(targetText.length, 1)));
 
   return (
-    _jsxs('article', {
-      className: `summary card${onOpen ? ' openable' : ''}`,
-      ...pressProps,
-      onClick: () => {
+    _jsxs('article', { className: `summary card${onOpen ? ' openable' : ''}`, ...pressProps, onClick: () => {
         if (suppressed.current) {
           suppressed.current = false;
           return;
         }
         if (onOpen) onOpen();
-      },
- children: [
+      }, children: [
       showState && (
-        _jsx('span', { className: `project-state corner${active ? ' on' : ''}`, children: active ? '在职' : '离职'})
+        _jsx('span', { className: `project-state corner${active ? ' on' : ''}`, children: 
+          active ? '在职' : '离职'
+        })
       )
-
       , _jsxs('div', { className: `project-block${project.name ? '' : ' unset'}`, children: [
-        _jsx('span', { className: "name", children: project.name ? main : '设置项目名称'})
-        , sub && _jsx('span', { className: "sub", children: sub})
+        _jsx('span', { className: "name", children: 
+          project.name ? main : '设置项目名称'
+        })
+        , sub && _jsx('span', { className: "sub", children: 
+          sub
+        })
       ]})
-
       , _jsx('div', { className: "summary-divider", 'aria-hidden': "true",} )
-
-      , _jsx('p', { className: "summary-label", children: balance >= 0 ? '应得工资余额' : '支账'})
+      , _jsx('p', { className: "summary-label", children: 
+        balance >= 0 ? '应得工资余额' : '支账'
+      })
       , _jsx('div', { className: "summary-number", children: 
         _jsxs('b', { style: { fontSize: `min(14vw, ${displaySize}px)` }, children: [
-          _jsx('span', { className: "cur", children: "¥"})
+          _jsx('span', { className: "cur", children: "¥"
+
+          })
           , displayText
-          , _jsx('span', { className: "unit", children: "元"})
+          , _jsx('span', { className: "unit", children: "元"
+
+          })
         ]})
       })
-
     ]})
   );
 }
@@ -1711,34 +1730,42 @@ function Row({ record, daily, otHourly, onOpen }) {
   const date = fromISO(record.date);
   const isWork = record.status === 'work';
   const isLeave = record.status === 'leave';
-  const isPayment = record.note === 'wage' || record.note === 'living';
-  const note =
-    record.note === 'am'
-      ? '上午上班'
-      : record.note === 'pm'
-        ? '下午上班'
-        : record.note === 'wage' || record.note === 'living'
-          ? '生活费'
-          : '无';
+  const isPayment = recordLiving(record);
+  const half = recordHalf(record);
+  const noteParts = [];
+  if (half === 'am') noteParts.push('上午上班');
+  if (half === 'pm') noteParts.push('下午上班');
+  if (isPayment) noteParts.push('生活费');
+  const note = noteParts.length ? noteParts.join(' · ') : '无';
   const paid = Number(record.paid) || 0;
   const hours = overtimeHours(record.overtime);
 
   return (
     _jsxs('button', { className: "row", onClick: onOpen, children: [
-      _jsxs('span', { className: "cell-date", children: [date.getDate(), "日"]})
+      _jsxs('span', { className: "cell-date", children: [
+        date.getDate(), "日"
+
+      ]})
       , _jsx('span', { className: "cell-status", children: 
         _jsx('span', { className: `badge ${isWork ? 'work' : isLeave ? 'leave' : 'rest'}`, children: 
           isWork ? '上班' : isLeave ? '离场' : isPayment && !(Number(record.days) > 0) ? '—' : '休息'
         })
       })
-      , _jsx('span', { className: "cell-days", children: trim(Number(record.days) || 0)})
+      , _jsx('span', { className: "cell-days", children: 
+        trim(Number(record.days) || 0)
+      })
       , _jsx('span', { className: `cell-ot${hours > 0 ? ' on' : ''}`, children: 
         hours > 0 ? `${trim(hours)}h` : '—'
       })
-      , _jsx('span', { className: "cell-wage", children: yuan(recordWage(record, daily, otHourly))})
+      , _jsx('span', { className: "cell-wage", children: 
+        yuan(recordWage(record, daily, otHourly))
+      })
       , _jsxs('span', { className: "cell-note", children: [
         note === '无' ? '' : note
-        , isPayment && paid > 0 && _jsxs('small', { children: ["¥", amountFmt.format(paid)]})
+        , isPayment && paid > 0 && _jsxs('small', { children: ["¥"
+
+          , amountFmt.format(paid)
+        ]})
       ]})
     ]})
   );
@@ -1750,7 +1777,7 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
     record.status === 'rest' || record.status === 'leave'
       ? 'rest'
       : record.days === 0.5
-        ? record.note === 'pm' ? 'pm' : 'am'
+        ? recordHalf(record) === 'pm' ? 'pm' : 'am'
         : 'full';
   const [date, setDate] = useState(record.date || todayISO());
   const [shift, setShift] = useState(initialShift);
@@ -1822,7 +1849,10 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
       date,
       status,
       days,
-      note: isPayment ? 'living' : shift === 'am' ? 'am' : shift === 'pm' ? 'pm' : '',
+      half: shift === 'am' || shift === 'pm' ? shift : null,
+      note: isPayment ? 'living' : '',
+      daily: record.daily,
+      otHourly: record.otHourly,
       paid: isPayment ? round2(paid) : 0,
       overtime: overtime ? { start, end } : null,
     });
@@ -1837,137 +1867,151 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
       _jsxs('form', { className: "sheet", onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, onSubmit: submit, children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
         , _jsxs('header', { className: "sheet-bar", children: [
-          _jsx('button', { type: "button", className: "link", onClick: onClose, children: "取消"})
-          , _jsx('strong', { children: isNew ? '记一笔' : '编辑记录'})
-          , _jsx('button', { type: "submit", className: "link strong" , disabled: !valid, children: "保存"})
-        ]})
+          _jsx('button', { type: "button", className: "link", onClick: onClose, children: "取消"
 
+          })
+          , _jsx('strong', { children: 
+            isNew ? '记一笔' : '编辑记录'
+          })
+          , _jsx('button', { type: "submit", className: "link strong" , disabled: !valid, children: "保存"
+
+          })
+        ]})
         , missingDays.length > 0 && (
           _jsx('p', { className: "sheet-note", children: 
             `前面还有 ${missingDays.length} 天没记：${describeMissingDays(missingDays)}`
           })
         )
-
         , _jsxs('div', { className: "group", children: [
           _jsxs('label', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "日期"})
-            , _jsx('input', {
-              type: "date",
-              value: date,
-              max: todayISO(),
-              onChange: (event) => setDate(event.target.value),
-              required: true,}
-            )
-          ]})
+            _jsx('span', { className: "field-label", children: "日期"
 
+            })
+            , _jsx('input', { type: "date", value: date, max: todayISO(), onChange: (event) => setDate(event.target.value), required: true,} )
+          ]})
           , _jsxs('div', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "出勤"})
+            _jsx('span', { className: "field-label", children: "出勤"
+
+            })
             , _jsxs('span', { className: `select-wrap ${status}`, children: [
-              _jsx('span', { className: "select-value", children: shiftLabel })
+              _jsx('span', { className: "select-value", children: 
+                shiftLabel
+              })
               , _jsxs('select', { 'aria-label': "出勤", value: shift, onChange: (event) => setShift(event.target.value), children: [
-                _jsx('option', { value: "full", children: "整天"})
-                , _jsx('option', { value: "am", children: "半天（上午）"})
-                , _jsx('option', { value: "pm", children: "半天（下午）"})
-                , _jsx('option', { value: "rest", children: "休息"})
+                _jsx('option', { value: "full", children: "整天"
+
+                })
+                , _jsx('option', { value: "am", children: "半天（上午）"
+
+                })
+                , _jsx('option', { value: "pm", children: "半天（下午）"
+
+                })
+                , _jsx('option', { value: "rest", children: "休息"
+
+                })
               ]})
             ]})
           ]})
-
           , _jsxs('div', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "备注"})
+            _jsx('span', { className: "field-label", children: "备注"
+
+            })
             , _jsxs('span', { className: "select-wrap note" , children: [
-              _jsx('span', { className: "select-value", children: note === 'living' ? '生活费' : '无' })
-              , _jsxs('select', {
-                'aria-label': "备注",
-                value: note,
-                onChange: (event) => changeNote(event.target.value),
- children: [
-                _jsx('option', { value: "", children: "无"})
-                , _jsx('option', { value: "living", children: "生活费"})
+              _jsx('span', { className: "select-value", children: 
+                note === 'living' ? '生活费' : '无'
+              })
+              , _jsxs('select', { 'aria-label': "备注", value: note, onChange: (event) => changeNote(event.target.value), children: [
+                _jsx('option', { value: "", children: "无"
+
+                })
+                , _jsx('option', { value: "living", children: "生活费"
+
+                })
               ]})
             ]})
           ]})
-
           , isPayment && (
             _jsxs('label', { className: "field", children: [
-              _jsx('span', { className: "field-label", children: "金额"})
-              , _jsx('input', {
-                type: "number",
-                inputMode: "decimal",
-                min: "0",
-                step: "0.01",
-                value: paidText,
-                onChange: (event) => setPaidText(event.target.value),
-                placeholder: "0",}
-              )
-              , _jsx('span', { className: "unit", children: "元"})
+              _jsx('span', { className: "field-label", children: "金额"
+
+              })
+              , _jsx('input', { type: "number", inputMode: "decimal", min: "0", step: "0.01", value: paidText, onChange: (event) => setPaidText(event.target.value), placeholder: "0",} )
+              , _jsx('span', { className: "unit", children: "元"
+
+              })
             ]})
           )
         ]})
-
         , collision && (
-          _jsx('p', { className: "caption warn" , children: "这一天已有记录，保存会覆盖原来那条。"})
-        )
+          _jsx('p', { className: "caption warn" , children: "这一天已有记录，保存会覆盖原来那条。"
 
+          })
+        )
         , _jsxs('div', { className: "group", children: [
           _jsxs('label', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "加班"})
+            _jsx('span', { className: "field-label", children: "加班"
+
+            })
             , _jsx('span', { className: "switch", children: 
-              _jsx('input', {
-                type: "checkbox",
-                checked: overtime,
-                onChange: (event) => setOvertime(event.target.checked),}
-              )
+              _jsx('input', { type: "checkbox", checked: overtime, onChange: (event) => setOvertime(event.target.checked),} )
             })
           ]})
-
           , overtime && (
             _jsxs(_Fragment, { children: [
               _jsxs('label', { className: "field", children: [
-                _jsx('span', { className: "field-label", children: "开始"})
-                , _jsx('input', {
-                  type: "time",
-                  value: start,
-                  onChange: (event) => setStart(event.target.value),
-                  required: true,}
-                )
+                _jsx('span', { className: "field-label", children: "开始"
+
+                })
+                , _jsx('input', { type: "time", value: start, onChange: (event) => setStart(event.target.value), required: true,} )
               ]})
               , _jsxs('label', { className: "field", children: [
-                _jsx('span', { className: "field-label", children: "结束"})
-                , _jsx('input', {
-                  type: "time",
-                  value: end,
-                  onChange: (event) => setEnd(event.target.value),
-                  required: true,}
-                )
+                _jsx('span', { className: "field-label", children: "结束"
+
+                })
+                , _jsx('input', { type: "time", value: end, onChange: (event) => setEnd(event.target.value), required: true,} )
               ]})
               , _jsxs('div', { className: "field", children: [
-                _jsx('span', { className: "field-label", children: "小时数"})
-                , _jsxs('span', { className: "field-value", children: [trim(hours), " 小时" ]})
+                _jsx('span', { className: "field-label", children: "小时数"
+
+                })
+                , _jsxs('span', { className: "field-value", children: [
+                  trim(hours)
+                  , " 小时"
+                ]})
               ]})
             ]})
           )
         ]})
-
         , _jsxs('div', { className: "wage-preview", children: [
           _jsxs('div', { className: "wage-copy", children: [
-            _jsx('span', { children: "本条工资"})
+            _jsx('span', { children: "本条工资"
+
+            })
             , _jsxs('small', { children: ["日薪 ¥"
-               , amountFmt.format(daily), " · 加班时薪 ¥"   , amountFmt.format(otHourly)
+
+              , amountFmt.format(daily)
+              , " · 加班时薪 ¥"
+              , amountFmt.format(otHourly)
             ]})
             , isPayment && (
-              _jsxs('small', { className: "pay-line", children: ["另记支账 ¥" , amountFmt.format(paid)]})
+              _jsxs('small', { className: "pay-line", children: ["另记支账 ¥"
+
+                , amountFmt.format(paid)
+              ]})
             )
           ]})
-          , _jsx('b', { children: yuan(wage)})
+          , _jsx('b', { children: 
+            yuan(wage)
+          })
         ]})
-
         , _jsx('p', { className: "caption", children: "整天记 1 个工日，半天记 0.5 个工日，休息记 0。生活费要填金额，单独算支账，不占工日。"
 
         })
-
         , !isNew && (
-          _jsx('button', { type: "button", className: "remove", onClick: askDelete, children: "删除这条"})
+          _jsx('button', { type: "button", className: "remove", onClick: askDelete, children: "删除这条"
+
+          })
         )
       ]})
     })
@@ -2031,84 +2075,76 @@ function ProjectSheet({ project, canDelete, recordCount, onSave, onDelete, onClo
       _jsxs('form', { className: "sheet", onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, onSubmit: submit, children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
         , _jsxs('header', { className: "sheet-bar", children: [
-          _jsx('button', { type: "button", className: "link", onClick: onClose, children: "取消"})
-          , _jsx('strong', { children: isNew ? '新建项目' : '项目设置'})
-          , _jsx('button', { type: "submit", className: "link strong" , disabled: !valid, children: "保存"})
-        ]})
+          _jsx('button', { type: "button", className: "link", onClick: onClose, children: "取消"
 
+          })
+          , _jsx('strong', { children: 
+            isNew ? '新建项目' : '项目设置'
+          })
+          , _jsx('button', { type: "submit", className: "link strong" , disabled: !valid, children: "保存"
+
+          })
+        ]})
         , _jsxs('div', { className: "group", children: [
           _jsxs('label', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "项目"})
-            , _jsx('input', {
-              type: "text",
-              value: name,
-              onChange: (event) => setName(event.target.value),
-              placeholder: "例如：××工地",
-              maxLength: 80,}
-            )
-          ]})
+            _jsx('span', { className: "field-label", children: "项目"
 
+            })
+            , _jsx('input', { type: "text", value: name, onChange: (event) => setName(event.target.value), placeholder: "例如：××工地", maxLength: 80,} )
+          ]})
           , _jsxs('label', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "日薪"})
-            , _jsx('input', {
-              type: "number",
-              inputMode: "decimal",
-              min: "0",
-              step: "0.01",
-              value: dailyText,
-              onChange: (event) => setDailyText(event.target.value),
-              placeholder: "0",}
-            )
-            , _jsx('span', { className: "unit", children: "元/天"})
-          ]})
+            _jsx('span', { className: "field-label", children: "日薪"
 
+            })
+            , _jsx('input', { type: "number", inputMode: "decimal", min: "0", step: "0.01", value: dailyText, onChange: (event) => setDailyText(event.target.value), placeholder: "0",} )
+            , _jsx('span', { className: "unit", children: "元/天"
+
+            })
+          ]})
           , _jsxs('label', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "正常工时"})
-            , _jsx('input', {
-              type: "number",
-              inputMode: "decimal",
-              min: "1",
-              max: "24",
-              step: "0.5",
-              value: normText,
-              onChange: (event) => setNormText(event.target.value),}
-            )
-            , _jsx('span', { className: "unit", children: "小时/天"})
-          ]})
+            _jsx('span', { className: "field-label", children: "正常工时"
 
+            })
+            , _jsx('input', { type: "number", inputMode: "decimal", min: "1", max: "24", step: "0.5", value: normText, onChange: (event) => setNormText(event.target.value),} )
+            , _jsx('span', { className: "unit", children: "小时/天"
+
+            })
+          ]})
           , _jsxs('div', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "时薪"})
-            , _jsx('span', { className: "field-value", children: `¥${amountFmt.format(hourly)} 元/时`})
-          ]})
+            _jsx('span', { className: "field-label", children: "时薪"
 
+            })
+            , _jsx('span', { className: "field-value", children: 
+              `¥${amountFmt.format(hourly)} 元/时`
+            })
+          ]})
           , _jsxs('label', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "加班折算"})
-            , _jsx('input', {
-              type: "number",
-              inputMode: "decimal",
-              min: "1",
-              max: "24",
-              step: "0.5",
-              value: otText,
-              onChange: (event) => setOtText(event.target.value),}
-            )
-            , _jsx('span', { className: "unit", children: "小时/工"})
-          ]})
+            _jsx('span', { className: "field-label", children: "加班折算"
 
+            })
+            , _jsx('input', { type: "number", inputMode: "decimal", min: "1", max: "24", step: "0.5", value: otText, onChange: (event) => setOtText(event.target.value),} )
+            , _jsx('span', { className: "unit", children: "小时/工"
+
+            })
+          ]})
           , _jsxs('div', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "加班时薪"})
-            , _jsx('span', { className: "field-value", children: `¥${amountFmt.format(otHourly)} 元/时`})
+            _jsx('span', { className: "field-label", children: "加班时薪"
+
+            })
+            , _jsx('span', { className: "field-value", children: 
+              `¥${amountFmt.format(otHourly)} 元/时`
+            })
           ]})
         ]})
-
         , _jsx('p', { className: "caption", children: 
           `时薪 = 日薪 ÷ 正常工时（${trim(normValue)} 小时），加班时薪 = 日薪 ÷ 加班折算（${trim(
             otValue
           )} 小时，加班 ${trim(otValue)} 小时算一个工日）。改日薪或这两个小时数，上面两个时薪和所有月份的工资都会跟着重算。`
         })
-
         , !isNew && canDelete && (
-          _jsx('button', { type: "button", className: "remove", onClick: askDelete, children: "删除项目"})
+          _jsx('button', { type: "button", className: "remove", onClick: askDelete, children: "删除项目"
+
+          })
         )
       ]})
     })
@@ -2337,71 +2373,79 @@ function ExportSheet({
       _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
         , _jsxs('header', { className: "sheet-bar", children: [
-          _jsx('button', { type: "button", className: "link", onClick: onClose, children: "取消"})
-          , _jsx('strong', { children: "导出"})
+          _jsx('button', { type: "button", className: "link", onClick: onClose, children: "取消"
+
+          })
+          , _jsx('strong', { children: "导出"
+
+          })
           , _jsx('button', { type: "button", className: "link strong" , disabled: !canExport, onClick: submit, children: "导出"
 
           })
         ]})
-
         , _jsxs('div', { className: "group", children: [
           _jsxs('div', { className: "field choices-field" , children: [
-            _jsx('span', { className: "field-label", children: "范围"})
+            _jsx('span', { className: "field-label", children: "范围"
+
+            })
             , _jsxs('span', { className: "choices", children: [
-              _jsx('button', {
-                type: "button",
-                className: who === 'current' ? 'on' : '', 'aria-pressed': who === 'current',
-                onClick: () => setWho('current'),
- children: "当前"
+              _jsx('button', { type: "button", className: who === 'current' ? 'on' : '', 'aria-pressed': who === 'current', onClick: () => setWho('current'), children: "当前"
 
               })
-              , _jsx('button', {
-                type: "button",
-                className: who === 'all' ? 'on' : '', 'aria-pressed': who === 'all',
-                onClick: () => setWho('all'),
- children: "全部时间"
+              , _jsx('button', { type: "button", className: who === 'all' ? 'on' : '', 'aria-pressed': who === 'all', onClick: () => setWho('all'), children: "全部时间"
 
               })
-              , _jsx('button', {
-                type: "button",
-                className: who === 'pick' ? 'on' : '', 'aria-pressed': who === 'pick',
-                onClick: () => setWho('pick'),
- children: "自选"
+              , _jsx('button', { type: "button", className: who === 'pick' ? 'on' : '', 'aria-pressed': who === 'pick', onClick: () => setWho('pick'), children: "自选"
 
               })
             ]})
           ]})
+          , _jsxs('div', { className: "field choices-field" , children: [
+            _jsx('span', { className: "field-label", children: "格式"
 
-          , _jsxs('div', { className: "field choices-field", children: [
-            _jsx('span', { className: "field-label", children: "格式"})
+            })
             , _jsxs('span', { className: "choices", children: [
-              _jsx('button', { type: "button", className: format === 'docx' ? 'on' : '', 'aria-pressed': format === 'docx', onClick: () => setFormat('docx'), children: "Word"})
-              , _jsx('button', { type: "button", className: format === 'image' ? 'on' : '', 'aria-pressed': format === 'image', onClick: () => setFormat('image'), children: "图片"})
+              _jsx('button', { type: "button", className: format === 'docx' ? 'on' : '', 'aria-pressed': format === 'docx', onClick: () => setFormat('docx'), children: "Word"
+
+              })
+              , _jsx('button', { type: "button", className: format === 'image' ? 'on' : '', 'aria-pressed': format === 'image', onClick: () => setFormat('image'), children: "图片"
+
+              })
             ]})
           ]})
+          , _jsxs('div', { className: "field choices-field" , children: [
+            _jsx('span', { className: "field-label", children: "内容"
 
-          , _jsxs('div', { className: "field choices-field", children: [
-            _jsx('span', { className: "field-label", children: "内容"})
-            , _jsxs('span', { className: "choices compact", children: [
-              _jsx('button', { type: "button", className: fields.days ? 'on' : '', 'aria-pressed': fields.days, onClick: () => toggleField('days'), children: "工日"})
-              , _jsx('button', { type: "button", className: fields.overtime ? 'on' : '', 'aria-pressed': fields.overtime, onClick: () => toggleField('overtime'), children: "加班"})
-              , _jsx('button', { type: "button", className: fields.wage ? 'on' : '', 'aria-pressed': fields.wage, onClick: () => toggleField('wage'), children: "工资"})
-              , _jsx('button', { type: "button", className: fields.paid ? 'on' : '', 'aria-pressed': fields.paid, onClick: () => toggleField('paid'), children: "支账"})
-              , _jsx('button', { type: "button", className: fields.balance ? 'on' : '', 'aria-pressed': fields.balance, onClick: () => toggleField('balance'), children: "余额"})
-              , _jsx('button', { type: "button", className: fields.note ? 'on' : '', 'aria-pressed': fields.note, onClick: () => toggleField('note'), children: "备注"})
+            })
+            , _jsxs('span', { className: "choices compact" , children: [
+              _jsx('button', { type: "button", className: fields.days ? 'on' : '', 'aria-pressed': fields.days, onClick: () => toggleField('days'), children: "工日"
+
+              })
+              , _jsx('button', { type: "button", className: fields.overtime ? 'on' : '', 'aria-pressed': fields.overtime, onClick: () => toggleField('overtime'), children: "加班"
+
+              })
+              , _jsx('button', { type: "button", className: fields.wage ? 'on' : '', 'aria-pressed': fields.wage, onClick: () => toggleField('wage'), children: "工资"
+
+              })
+              , _jsx('button', { type: "button", className: fields.paid ? 'on' : '', 'aria-pressed': fields.paid, onClick: () => toggleField('paid'), children: "支账"
+
+              })
+              , _jsx('button', { type: "button", className: fields.balance ? 'on' : '', 'aria-pressed': fields.balance, onClick: () => toggleField('balance'), children: "余额"
+
+              })
+              , _jsx('button', { type: "button", className: fields.note ? 'on' : '', 'aria-pressed': fields.note, onClick: () => toggleField('note'), children: "备注"
+
+              })
             ]})
           ]})
-
           , who === 'pick' && (
             _jsx('div', { className: "checks", children: 
               projects.map((project) => (
                 _jsxs('label', { className: "check-row", children: [
-                  _jsx('input', {
-                    type: "checkbox",
-                    checked: picked.includes(project.id),
-                    onChange: () => toggle(project.id),}
-                  )
-                  , _jsx('span', { className: "check-name", children: project.name || '未命名项目'})
+                  _jsx('input', { type: "checkbox", checked: picked.includes(project.id), onChange: () => toggle(project.id),} )
+                  , _jsx('span', { className: "check-name", children: 
+                    project.name || '未命名项目'
+                  })
                   , _jsx('span', { className: "check-rate", children: 
                     project.daily > 0 ? `¥${amountFmt.format(project.daily)}/天` : '没设日薪'
                   })
@@ -2410,117 +2454,86 @@ function ExportSheet({
             })
           )
         ]})
-
-        , _jsx('p', { className: "caption", children: format === 'image' ? '图片是汇总版，要看逐日明细请选 Word。' : 'Word 带逐日明细，按月分组，老板可以直接核对。'})
-
+        , _jsx('p', { className: "caption", children: 
+          format === 'image' ? '图片是汇总版，要看逐日明细请选 Word。' : 'Word 带逐日明细，按月分组，老板可以直接核对。'
+        })
         , _jsx('div', { className: "group", children: 
           who === 'pick' ? (
             _jsxs(_Fragment, { children: [
               _jsxs('div', { className: "field choices-field" , children: [
-                _jsx('span', { className: "field-label", children: "时间"})
+                _jsx('span', { className: "field-label", children: "时间"
+
+                })
                 , _jsxs('span', { className: "choices", children: [
-                  _jsx('button', {
-                    type: "button",
-                    className: period === 'pick' ? 'on' : '', 'aria-pressed': period === 'pick',
-                    onClick: () => setPeriod('pick'),
- children: "选月份"
+                  _jsx('button', { type: "button", className: period === 'pick' ? 'on' : '', 'aria-pressed': period === 'pick', onClick: () => setPeriod('pick'), children: "选月份"
 
                   })
-                  , _jsx('button', {
-                    type: "button",
-                    className: period === 'custom' ? 'on' : '', 'aria-pressed': period === 'custom',
-                    onClick: () => setPeriod('custom'),
- children: "自定义"
+                  , _jsx('button', { type: "button", className: period === 'custom' ? 'on' : '', 'aria-pressed': period === 'custom', onClick: () => setPeriod('custom'), children: "自定义"
 
                   })
-                  , _jsx('button', {
-                    type: "button",
-                    className: period === 'all' ? 'on' : '', 'aria-pressed': period === 'all',
-                    onClick: () => setPeriod('all'),
- children: "全部时间"
+                  , _jsx('button', { type: "button", className: period === 'all' ? 'on' : '', 'aria-pressed': period === 'all', onClick: () => setPeriod('all'), children: "全部时间"
 
                   })
                 ]})
               ]})
-
               , period === 'pick' && (
                 _jsxs('div', { className: "field", children: [
-                  _jsx('span', { className: "field-label", children: "月份"})
+                  _jsx('span', { className: "field-label", children: "月份"
+
+                  })
                   , _jsx('span', { className: "select-wrap note" , children: 
-                    _jsx('select', {
-                      value: monthValue,
-                      onChange: (event) => setMonth(event.target.value),
-                      disabled: monthsWithRecords.length === 0,
- children: 
+                    _jsx('select', { value: monthValue, onChange: (event) => setMonth(event.target.value), disabled: monthsWithRecords.length === 0, children: 
                       monthsWithRecords.map((key) => (
-                        _jsx('option', { value: key, children: monthLabel(key)}, key)
+                        _jsx('option', { value: key, children: 
+                          monthLabel(key)
+                        }, key)
                       ))
                     })
                   })
                 ]})
               )
-
               , period === 'custom' && (
                 _jsxs(_Fragment, { children: [
                   _jsxs('div', { className: "field", children: [
-                    _jsx('span', { className: "field-label", children: "开始"})
-                    , _jsx('button', {
-                      type: "button",
-                      className: `date-chip${activeEnd === 'from' ? ' on' : ''}`,
-                      onClick: () => focusEnd('from'),
- children: 
+                    _jsx('span', { className: "field-label", children: "开始"
+
+                    })
+                    , _jsx('button', { type: "button", className: `date-chip${activeEnd === 'from' ? ' on' : ''}`, onClick: () => focusEnd('from'), children: 
                       fromValue ? dateLabel(fromValue) : '没有可选日期'
                     })
                   ]})
                   , _jsxs('div', { className: "field", children: [
-                    _jsx('span', { className: "field-label", children: "结束"})
-                    , _jsx('button', {
-                      type: "button",
-                      className: `date-chip${activeEnd === 'to' ? ' on' : ''}`,
-                      onClick: () => focusEnd('to'),
- children: 
+                    _jsx('span', { className: "field-label", children: "结束"
+
+                    })
+                    , _jsx('button', { type: "button", className: `date-chip${activeEnd === 'to' ? ' on' : ''}`, onClick: () => focusEnd('to'), children: 
                       toValue ? dateLabel(toValue) : '没有可选日期'
                     })
                   ]})
-
                   , calCells.length > 0 && (
                     _jsxs('div', { className: "calendar", children: [
                       _jsxs('div', { className: "cal-head", children: [
-                        _jsx('button', {
-                          type: "button",
-                          className: "cal-nav",
-                          'aria-label': "上个月",
-                          disabled: calIndex <= 0,
-                          onClick: () => stepMonth(-1),
- children: "‹"
+                        _jsx('button', { type: "button", className: "cal-nav", 'aria-label': "上个月", disabled: calIndex <= 0, onClick: () => stepMonth(-1), children: "‹"
 
                         })
-                        , _jsx('strong', { children: monthLabel(calMonthValue)})
-                        , _jsx('button', {
-                          type: "button",
-                          className: "cal-nav",
-                          'aria-label': "下个月",
-                          disabled: calIndex >= monthsWithRecords.length - 1,
-                          onClick: () => stepMonth(1),
- children: "›"
+                        , _jsx('strong', { children: 
+                          monthLabel(calMonthValue)
+                        })
+                        , _jsx('button', { type: "button", className: "cal-nav", 'aria-label': "下个月", disabled: calIndex >= monthsWithRecords.length - 1, onClick: () => stepMonth(1), children: "›"
 
                         })
                       ]})
                       , _jsxs('div', { className: "cal-grid", children: [
                         ['一', '二', '三', '四', '五', '六', '日'].map((dow) => (
-                          _jsx('span', { className: "cal-dow", children: dow}, dow)
+                          _jsx('span', { className: "cal-dow", children: 
+                            dow
+                          }, dow)
                         ))
                         , calCells.map((day, index) =>
                           day ? (
-                            _jsx('button', {
-
-                              type: "button",
-                              className: `cal-day${
+                            _jsx('button', { type: "button", className: `cal-day${
                                 day === rangeLo || day === rangeHi ? ' on' : ''
-                              }${day > rangeLo && day < rangeHi ? ' in' : ''}`,
-                              disabled: !isSelectable(day),
-                              onClick: () => pickDay(day),
- children: 
+                              }${day > rangeLo && day < rangeHi ? ' in' : ''}`, disabled: !isSelectable(day), onClick: () => pickDay(day), children: 
                               Number(day.slice(8))
                             }, day)
                           ) : (
@@ -2536,14 +2549,15 @@ function ExportSheet({
           ) : (
             /* 当前 / 全部：时间由上面的选择决定，这里只显示、不能点。 */
             _jsxs('div', { className: "field off" , 'aria-disabled': "true", children: [
-              _jsx('span', { className: "field-label", children: "时间"})
+              _jsx('span', { className: "field-label", children: "时间"
+
+              })
               , _jsx('span', { className: "field-value", children: 
                 who === 'current' ? monthLabel(defaultMonth) : '全部时间'
               })
             ]})
           )
         })
-
         , _jsx('p', { className: "caption", children: 
           !anyField
             ? '先在「内容」里选一项要导出的数据。'
@@ -2571,15 +2585,22 @@ function ExportSheet({
                       withData.length > 1 ? '每个项目一节，最后带合计。' : ''
                     }`
         })
-
         , _jsxs('div', { className: "datacard", children: [
           _jsxs('div', { className: "datacard-head", children: [
-            _jsx('span', { className: "datacard-title", children: "备份文件"})
-            , _jsx('span', { className: "datacard-hint", children: "换手机或清数据前先导出一份"})
+            _jsx('span', { className: "datacard-title", children: "备份文件"
+
+            })
+            , _jsx('span', { className: "datacard-hint", children: "换手机或清数据前先导出一份"
+
+            })
           ]})
           , _jsxs('div', { className: "datacard-actions", children: [
-            _jsx('button', { type: "button", onClick: onExportData, children: "导出数据"})
-            , _jsx('button', { type: "button", onClick: onImport, children: "导入数据"})
+            _jsx('button', { type: "button", onClick: onExportData, children: "导出数据"
+
+            })
+            , _jsx('button', { type: "button", onClick: onImport, children: "导入数据"
+
+            })
           ]})
         ]})
       ]})
@@ -2600,26 +2621,28 @@ function ProjectMenu({ project, canDelete, active, onSetActive, onEdit, onDelete
     _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
       _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
-        , _jsx('p', { className: "action-title", children: project.name || '未命名项目'})
-
+        , _jsx('p', { className: "action-title", children: 
+          project.name || '未命名项目'
+        })
         , _jsxs('div', { className: "group", children: [
-          !active && _jsx('button', { type: "button", className: "action-row", onClick: onSetActive, children: "设为当前项目"})
-          , _jsx('button', { type: "button", className: "action-row", onClick: onEdit, children: "编辑项目"})
-          , _jsx('button', {
-            type: "button",
-            className: "action-row danger" ,
-            onClick: onDelete,
-            disabled: !canDelete,
- children: "删除项目"
+          !active && _jsx('button', { type: "button", className: "action-row", onClick: onSetActive, children: "设为当前项目"
+
+          })
+          , _jsx('button', { type: "button", className: "action-row", onClick: onEdit, children: "编辑项目"
+
+          })
+          , _jsx('button', { type: "button", className: "action-row danger" , onClick: onDelete, disabled: !canDelete, children: "删除项目"
 
           })
         ]})
-
         , _jsx('div', { className: "group action-cancel" , children: 
-          _jsx('button', { type: "button", className: "action-row", onClick: onClose, children: "取消"})
-        })
+          _jsx('button', { type: "button", className: "action-row", onClick: onClose, children: "取消"
 
-        , !canDelete && _jsx('p', { className: "caption", children: "至少要留一个项目。"})
+          })
+        })
+        , !canDelete && _jsx('p', { className: "caption", children: "至少要留一个项目。"
+
+        })
       ]})
     })
   );
@@ -2699,35 +2722,51 @@ function BatchSheet({ projectId, projectName, defaultStart, defaultEnd, records,
       _jsxs('form', { className: "sheet", onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, onSubmit: submit, children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
         , _jsxs('header', { className: "sheet-bar", children: [
-          _jsx('button', { type: "button", className: "link", onClick: onClose, children: "取消"})
-          , _jsx('strong', { children: "补记"})
-          , _jsx('button', { type: "submit", className: "link strong" , disabled: !valid, children: "补记"})
-        ]})
+          _jsx('button', { type: "button", className: "link", onClick: onClose, children: "取消"
 
+          })
+          , _jsx('strong', { children: "补记"
+
+          })
+          , _jsx('button', { type: "submit", className: "link strong" , disabled: !valid, children: "补记"
+
+          })
+        ]})
         , _jsxs('div', { className: "group", children: [
           _jsxs('label', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "开始"})
+            _jsx('span', { className: "field-label", children: "开始"
+
+            })
             , _jsx('input', { type: "date", value: from, max: todayISO(), onChange: (event) => setFrom(event.target.value),} )
           ]})
           , _jsxs('label', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "结束"})
+            _jsx('span', { className: "field-label", children: "结束"
+
+            })
             , _jsx('input', { type: "date", value: to, max: todayISO(), onChange: (event) => setTo(event.target.value),} )
           ]})
           , _jsxs('div', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "默认"})
+            _jsx('span', { className: "field-label", children: "默认"
+
+            })
             , _jsxs('span', { className: "choices", children: [
-              _jsx('button', { type: "button", className: fill === 'work' ? 'on' : '', 'aria-pressed': fill === 'work', onClick: () => setFill('work'), children: "上班"  })
-              , _jsx('button', { type: "button", className: fill === 'rest' ? 'on' : '', 'aria-pressed': fill === 'rest', onClick: () => setFill('rest'), children: "休息"})
+              _jsx('button', { type: "button", className: fill === 'work' ? 'on' : '', 'aria-pressed': fill === 'work', onClick: () => setFill('work'), children: "上班"
+
+              })
+              , _jsx('button', { type: "button", className: fill === 'rest' ? 'on' : '', 'aria-pressed': fill === 'rest', onClick: () => setFill('rest'), children: "休息"
+
+              })
             ]})
           ]})
           , _jsxs('label', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "跳过已有"})
+            _jsx('span', { className: "field-label", children: "跳过已有"
+
+            })
             , _jsx('span', { className: "switch", children: 
               _jsx('input', { type: "checkbox", checked: skip, onChange: (event) => setSkip(event.target.checked),} )
             })
           ]})
         ]})
-
         , _jsx('p', { className: "caption", children: 
           from && to && from > to
             ? '结束日期不能早于开始日期。'
@@ -2769,26 +2808,41 @@ function AboutSheet({ onClose }) {
     _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
       _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
-
         , _jsxs('div', { className: "about-head", children: [
-          _jsx('span', { className: "about-mark", 'aria-hidden': "true", children: "记"})
-          , _jsx('b', { className: "about-name", children: "记工"})
-          , _jsx('span', { className: "about-version", children: `版本 ${APP_VERSION}`})
+          _jsx('span', { className: "about-mark", 'aria-hidden': "true", children: "记"
+
+          })
+          , _jsx('b', { className: "about-name", children: "记工"
+
+          })
+          , _jsx('span', { className: "about-version", children: 
+            `版本 ${APP_VERSION}`
+          })
         ]})
+        , _jsx('p', { className: "about-intro", children: "给工地干活的人用的小工具：记每天上了几个工、加了多少班，自动算工资，月底能直接导出对账单。"
 
-        , _jsx('p', { className: "about-intro", children: "给工地干活的人用的小工具：记每天上了几个工、加了多少班，自动算工资，月底能直接导出对账单。"})
-
+        })
         , _jsxs('ul', { className: "about-list", children: [
-          _jsx('li', { children: "每个项目单独设日薪，时薪和加班时薪自动算"})
-          , _jsx('li', { children: "记上班、半个工、休息，还能整段补记"})
-          , _jsx('li', { children: "本月统计和项目余额，一眼看到还差多少钱"})
-          , _jsx('li', { children: "可以导出 Word 或图片对账单，也能备份数据"})
+          _jsx('li', { children: "每个项目单独设日薪，时薪和加班时薪自动算"
+
+          })
+          , _jsx('li', { children: "记上班、半个工、休息，还能整段补记"
+
+          })
+          , _jsx('li', { children: "本月统计和项目余额，一眼看到还差多少钱"
+
+          })
+          , _jsx('li', { children: "可以导出 Word 或图片对账单，也能备份数据"
+
+          })
         ]})
+        , _jsx('p', { className: "about-note", children: "数据只存在这台手机上，换手机前记得先「导出备份」。"
 
-        , _jsx('p', { className: "about-note", children: "数据只存在这台手机上，换手机前记得先「导出备份」。"})
-
+        })
         , _jsx('div', { className: "detail-actions", children: 
-          _jsx('button', { type: "button", className: "detail-btn", onClick: onClose, children: "知道了"})
+          _jsx('button', { type: "button", className: "detail-btn", onClick: onClose, children: "知道了"
+
+          })
         })
       ]})
     })
@@ -2815,23 +2869,31 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
   const { main, sub } = splitProjectName(project.name);
 
   const row = (label, value) => _jsxs('div', { className: "detail-row", children: [
-    _jsx('span', { children: label})
-    , _jsx('b', { children: value})
+    _jsx('span', { children: 
+      label
+    })
+    , _jsx('b', { children: 
+      value
+    })
   ]}, label);
 
   return (
     _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
       _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
-
         , _jsxs('div', { className: "detail-head", children: [
           _jsxs('div', { className: "detail-name", children: [
-            _jsx('b', { children: main || '未命名项目'})
-            , sub && _jsx('span', { children: sub})
+            _jsx('b', { children: 
+              main || '未命名项目'
+            })
+            , sub && _jsx('span', { children: 
+              sub
+            })
           ]})
-          , _jsx('span', { className: `project-state${active ? ' on' : ''}`, children: active ? '在职' : '离职'})
+          , _jsx('span', { className: `project-state${active ? ' on' : ''}`, children: 
+            active ? '在职' : '离职'
+          })
         ]})
-
         , _jsxs('div', { className: "detail-rows", children: [
           row('累计工日', `${trim(allDays)} 个`)
           , row('加班', `${trim(allHours)} 小时`)
@@ -2841,15 +2903,21 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
           , row('总工资', yuan(allWage))
           , row('支账', yuan(allPaid))
         ]})
-
         , _jsxs('div', { className: "detail-total", children: [
-          _jsx('span', { children: balance >= 0 ? '应得工资余额' : '支账'})
-          , _jsx('b', { children: yuan(balance >= 0 ? balance : allPaid)})
+          _jsx('span', { children: 
+            balance >= 0 ? '应得工资余额' : '支账'
+          })
+          , _jsx('b', { children: 
+            yuan(balance >= 0 ? balance : allPaid)
+          })
         ]})
-
         , _jsxs('div', { className: "detail-actions", children: [
-          _jsx('button', { type: "button", className: "detail-btn ghost", onClick: onOpenWork, children: "在记工页查看"})
-          , _jsx('button', { type: "button", className: "detail-btn", onClick: onEdit, children: "项目设置"})
+          _jsx('button', { type: "button", className: "detail-btn ghost" , onClick: onOpenWork, children: "在记工页查看"
+
+          })
+          , _jsx('button', { type: "button", className: "detail-btn", onClick: onEdit, children: "项目设置"
+
+          })
         ]})
       ]})
     })
