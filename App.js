@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-161248';
-import { buildStatementImage } from './wage-image.js?v=20261201-161248';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-171614';
+import { buildStatementImage } from './wage-image.js?v=20261201-171614';
 
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '2.0.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -283,7 +283,8 @@ export default function App() {
     const now = new Date();
     return { y: now.getFullYear(), m: now.getMonth() };
   });
-  const [view, setView] = useState('home');
+  const [tab, setTab] = useState('work');
+  const [backupOpen, setBackupOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [editingProject, setEditingProject] = useState(null);
   const [menuProject, setMenuProject] = useState(null);
@@ -557,7 +558,7 @@ export default function App() {
         },
       ]);
       setActiveId(id);
-      setView('project');
+      setTab('work');
     }
     setEditingProject(null);
   };
@@ -578,7 +579,6 @@ export default function App() {
     setRecords((list) => list.filter((record) => record.projectId !== project.id));
     if (activeId === project.id) setActiveId(next[0].id);
     setEditingProject(null);
-    setView('home');
   };
 
   /// 把所有项目和记录导出成 JSON，换手机或清数据前备份用。
@@ -901,96 +901,44 @@ export default function App() {
       }
     }
     setActiveId(id);
-    setView('project');
+    setTab('work');
   };
 
   return (
     _jsxs('main', { className: "page", children: [
       _jsx('div', { className: "view", children: 
-      view === 'home' ? (
+      tab === 'work' ? (
         _jsxs(_Fragment, { children: [
-          _jsx(HomeSummary, {
-            projects: projects,
-            records: records,
-            yearStart: lunarRange.start,
-            yearEnd: lunarRange.end,}
-          )
-
-          , _jsxs('div', { className: "cards", children: [
-            projects.map((project) => (
-              _jsx(SwipeRow, {
-                onDelete: () => askDeleteProject(project),
-                disabled: projects.length <= 1,
-                children: _jsx(ProjectCard, {
-                  project: project,
-                  records: records,
-                  active: project.id === inServiceId,
-                  showState: true,
-                  onOpen: () => openProject(project.id),
-                  onMenu: () => setMenuProject(project),})}, project.id
-              )
-            ))
-
-            , _jsxs('button', { className: "add-project", onClick: () => setEditingProject({ project: null }), children: [
-              _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-                _jsx('path', { d: "M12 5v14M5 12h14"  , stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", fill: "none",} )
-              }), "新建项目"
-
-            ]})
-          ]})
-
-        ]})
-      ) : (
-        _jsxs(_Fragment, { children: [
-          _jsxs('header', { className: "projecttop", children: [
-            _jsxs('button', { type: "button", className: "back", onClick: () => setView('home'), children: [
-              _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-                _jsx('path', { d: "M14.5 5.5 8 12l6.5 6.5"    , fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round",} )
-              }), "首页"
-
-            ]})
-
-            , _jsxs('div', { className: "month-nav", children: [
-              _jsx('button', {
-                className: "month-arrow",
-                'aria-label': "上个月",
-                onClick: () => shift(-1),
-                disabled: !hasPrevMonth,
- children: 
-                _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-                  _jsx('path', { d: "M14.5 5.5 8 12l6.5 6.5"    , fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round",} )
-                })
-              })
-              , _jsxs('span', { className: "month-name", children: [
-                cursor.y, "年", cursor.m + 1, "月"
-              ]})
-              , _jsx('button', {
-                className: "month-arrow",
-                'aria-label': "下个月",
-                onClick: () => shift(1),
-                disabled: !hasNextMonth,
- children: 
-                _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-                  _jsx('path', { d: "M9.5 5.5 16 12l-6.5 6.5"    , fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round",} )
-                })
-              })
-              , !isThisMonth && (
-                _jsx('button', { className: "back-now", onClick: backToNow, children: "回本月"})
-              )
-            ]})
-
-            , _jsxs('button', { className: "export", onClick: () => setExporting(true), 'aria-label': "导出记录", children: [
-              _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-                _jsx('path', { d: "M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 19.5h14"     , fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round",} )
-              }), "导出"
-
-            ]})
-          ]})
-
-          , _jsxs('button', { type: "button", className: "project-line", onClick: () => setEditingProject({ project: activeProject }), children: [
+          _jsxs('button', { type: "button", className: "project-line", onClick: () => setEditingProject({ project: activeProject }), children: [
             _jsx('span', { className: "project-line-name", children: activeProject.name || '设置项目名称'})
             , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
               _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.6", strokeLinecap: "round", strokeLinejoin: "round",} )
+            })
+          ]})
+
+          , _jsxs('div', { className: "month-nav", children: [
+            _jsx('button', {
+              className: "month-arrow",
+              'aria-label': "上个月",
+              onClick: () => shift(-1),
+              disabled: !hasPrevMonth,
+ children: 
+              _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+                _jsx('path', { d: "M14.5 5.5 8 12l6.5 6.5"    , fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round",} )
+              })
+            })
+            , _jsxs('span', { className: "month-name", children: [
+              cursor.y, "年", cursor.m + 1, "月"
+            ]})
+            , _jsx('button', {
+              className: "month-arrow",
+              'aria-label': "下个月",
+              onClick: () => shift(1),
+              disabled: !hasNextMonth,
+ children: 
+              _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+                _jsx('path', { d: "M9.5 5.5 16 12l-6.5 6.5"    , fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round",} )
+              })
             })
           ]})
 
@@ -1125,17 +1073,95 @@ export default function App() {
           ]})
           )
 
-          , _jsxs('div', { className: "bottombar", children: [
-            _jsxs('button', { className: "add", onClick: openAdd, children: [
-              _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-                _jsx('path', { d: "M12 5v14M5 12h14"  , stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", fill: "none",} )
-              }), "记一笔"
+        ]})
+      ) : (
+        _jsxs(_Fragment, { children: [
+          _jsx('h1', { className: "page-title", children: "我的"})
 
+          , _jsx(HomeSummary, {
+            projects: projects,
+            records: records,
+            yearStart: lunarRange.start,
+            yearEnd: lunarRange.end,}
+          )
+
+          , _jsxs('div', { className: "cards", children: [
+            projects.map((project) => (
+              _jsx(SwipeRow, {
+                onDelete: () => askDeleteProject(project),
+                disabled: projects.length <= 1,
+                children: _jsx(ProjectCard, {
+                  project: project,
+                  records: records,
+                  active: project.id === inServiceId,
+                  showState: true,
+                  onOpen: () => openProject(project.id),
+                  onMenu: () => setMenuProject(project),})}, project.id
+              )
+            ))
+
+            , _jsxs('button', { className: "add-project", onClick: () => setEditingProject({ project: null }), children: [
+              _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+                _jsx('path', { d: "M12 5v14M5 12h14"  , stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", fill: "none",} )
+              }), "新建项目"
+
+            ]})
+          ]})
+
+          , _jsxs('section', { className: "mine-actions", children: [
+            _jsxs('button', { type: "button", className: "mine-row", onClick: () => setExporting(true), children: [
+              _jsx('span', { children: "导出记录"})
+              , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+                _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
+              })
+            ]})
+            , _jsxs('button', { type: "button", className: "mine-row", onClick: () => setBackupOpen(true), children: [
+              _jsx('span', { children: "数据备份"})
+              , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+                _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
+              })
             ]})
           ]})
         ]})
       )
-      }, view)
+      }, tab)
+
+      , tab === 'work' && (
+        _jsxs('div', { className: "bottombar", children: [
+          _jsxs('button', { className: "add", onClick: openAdd, children: [
+            _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+              _jsx('path', { d: "M12 5v14M5 12h14"  , stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", fill: "none",} )
+            }), "记一笔"
+
+          ]})
+        ]})
+      )
+
+      , _jsxs('nav', { className: "tabbar", children: [
+        _jsxs('button', {
+          type: "button",
+          className: tab === 'work' ? 'on' : '',
+          'aria-pressed': tab === 'work',
+          onClick: () => setTab('work'),
+ children: [
+          _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+            _jsx('path', { d: "M4 10 12 3.5 20 10v9.5a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1Z" , fill: "none", stroke: "currentColor", strokeWidth: "1.9", strokeLinejoin: "round",} )
+          }), "记工"
+
+        ]})
+        , _jsxs('button', {
+          type: "button",
+          className: tab === 'mine' ? 'on' : '',
+          'aria-pressed': tab === 'mine',
+          onClick: () => setTab('mine'),
+ children: [
+          _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+            _jsx('path', { d: "M12 12.5a4.25 4.25 0 1 0 0-8.5 4.25 4.25 0 0 0 0 8.5ZM4.5 20.5a7.5 7.5 0 0 1 15 0"     , fill: "none", stroke: "currentColor", strokeWidth: "1.9", strokeLinecap: "round",} )
+          }), "我的"
+
+        ]})
+      ]})
+
 
       , editing && (
         _jsx(Editor, {
@@ -1194,6 +1220,14 @@ export default function App() {
           onImport: () => importRef.current && importRef.current.click(),
           onExportImage: runImageExport,
           onClose: () => setExporting(false),}
+        )
+      )
+
+      , backupOpen && (
+        _jsx(BackupSheet, {
+          onExportData: exportData,
+          onImport: () => importRef.current && importRef.current.click(),
+          onClose: () => setBackupOpen(false),}
         )
       )
 
@@ -2581,3 +2615,35 @@ function BatchSheet({ projectId, projectName, defaultStart, defaultEnd, records,
 
 
 /// 首页「今天」的项目切换。
+
+/// 数据备份：单独一个面板，从「我的」进来。
+function BackupSheet({ onExportData, onImport, onClose }) {
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  return (
+    _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
+      _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), children: [
+        _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
+        , _jsxs('div', { className: "datacard", children: [
+          _jsxs('div', { className: "datacard-head", children: [
+            _jsx('span', { className: "datacard-title", children: "数据备份"})
+            , _jsx('span', { className: "datacard-hint", children: "换手机或清数据前先导出一份"})
+          ]})
+          , _jsxs('div', { className: "datacard-actions", children: [
+            _jsx('button', { type: "button", onClick: onExportData, children: "导出数据"})
+            , _jsx('button', { type: "button", onClick: onImport, children: "导入数据"})
+          ]})
+        ]})
+
+        , _jsx('div', { className: "group action-cancel" , children: 
+          _jsx('button', { type: "button", className: "action-row", onClick: onClose, children: "取消"})
+        })
+      ]})
+    })
+  );
+}
