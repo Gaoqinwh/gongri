@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-194616';
-import { buildStatementImage } from './wage-image.js?v=20261201-194616';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-195122';
+import { buildStatementImage } from './wage-image.js?v=20261201-195122';
 
-const APP_VERSION = '2.5.2';
+const APP_VERSION = '2.6.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1592,6 +1592,7 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
   const [start, setStart] = useState(record.overtime && record.overtime.start ? record.overtime.start : '18:00');
   const [end, setEnd] = useState(record.overtime && record.overtime.end ? record.overtime.end : '20:00');
   const [shown, setShown] = useState(false);
+  const drag = useSheetDrag(onClose);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setShown(true));
@@ -1659,7 +1660,7 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
 
   return (
     _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
-      _jsxs('form', { className: "sheet", onClick: (event) => event.stopPropagation(), onSubmit: submit, children: [
+      _jsxs('form', { className: "sheet", onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, onSubmit: submit, children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
         , _jsxs('header', { className: "sheet-bar", children: [
           _jsx('button', { type: "button", className: "link", onClick: onClose, children: "取消"})
@@ -1808,6 +1809,7 @@ function ProjectSheet({ project, canDelete, recordCount, onSave, onDelete, onClo
   );
   const [otText, setOtText] = useState(project ? String(project.otHours) : String(DEFAULT_OT_HOURS));
   const [shown, setShown] = useState(false);
+  const drag = useSheetDrag(onClose);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setShown(true));
@@ -1852,7 +1854,7 @@ function ProjectSheet({ project, canDelete, recordCount, onSave, onDelete, onClo
 
   return (
     _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
-      _jsxs('form', { className: "sheet", onClick: (event) => event.stopPropagation(), onSubmit: submit, children: [
+      _jsxs('form', { className: "sheet", onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, onSubmit: submit, children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
         , _jsxs('header', { className: "sheet-bar", children: [
           _jsx('button', { type: "button", className: "link", onClick: onClose, children: "取消"})
@@ -1972,6 +1974,7 @@ function ExportSheet({
     note: true,
   });
   const [shown, setShown] = useState(false);
+  const drag = useSheetDrag(onClose);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setShown(true));
@@ -2157,7 +2160,7 @@ function ExportSheet({
 
   return (
     _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
-      _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), children: [
+      _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
         , _jsxs('header', { className: "sheet-bar", children: [
           _jsx('button', { type: "button", className: "link", onClick: onClose, children: "取消"})
@@ -2410,6 +2413,7 @@ function ExportSheet({
 
 function ProjectMenu({ project, canDelete, active, onSetActive, onEdit, onDelete, onClose }) {
   const [shown, setShown] = useState(false);
+  const drag = useSheetDrag(onClose);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setShown(true));
@@ -2418,7 +2422,7 @@ function ProjectMenu({ project, canDelete, active, onSetActive, onEdit, onDelete
 
   return (
     _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
-      _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), children: [
+      _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
         , _jsx('p', { className: "action-title", children: project.name || '未命名项目'})
 
@@ -2454,6 +2458,7 @@ function BatchSheet({ projectId, projectName, defaultStart, defaultEnd, records,
   const [fill, setFill] = useState('work');
   const [skip, setSkip] = useState(true);
   const [shown, setShown] = useState(false);
+  const drag = useSheetDrag(onClose);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setShown(true));
@@ -2515,7 +2520,7 @@ function BatchSheet({ projectId, projectName, defaultStart, defaultEnd, records,
 
   return (
     _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
-      _jsxs('form', { className: "sheet", onClick: (event) => event.stopPropagation(), onSubmit: submit, children: [
+      _jsxs('form', { className: "sheet", onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, onSubmit: submit, children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
         , _jsxs('header', { className: "sheet-bar", children: [
           _jsx('button', { type: "button", className: "link", onClick: onClose, children: "取消"})
@@ -2577,6 +2582,7 @@ function BatchSheet({ projectId, projectName, defaultStart, defaultEnd, records,
 /// 关于：简单介绍这个工具。
 function AboutSheet({ onClose }) {
   const [shown, setShown] = useState(false);
+  const drag = useSheetDrag(onClose);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setShown(true));
@@ -2585,7 +2591,7 @@ function AboutSheet({ onClose }) {
 
   return (
     _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
-      _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), children: [
+      _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
 
         , _jsxs('div', { className: "about-head", children: [
@@ -2616,6 +2622,7 @@ function AboutSheet({ onClose }) {
 /// 项目总详情：从「我的」点项目卡进来。
 function ProjectDetailSheet({ project, records, active, onEdit, onClose }) {
   const [shown, setShown] = useState(false);
+  const drag = useSheetDrag(onClose);
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => setShown(true));
@@ -2638,7 +2645,7 @@ function ProjectDetailSheet({ project, records, active, onEdit, onClose }) {
 
   return (
     _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
-      _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), children: [
+      _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
 
         , _jsxs('div', { className: "detail-head", children: [
@@ -2671,3 +2678,61 @@ function ProjectDetailSheet({ project, records, active, onEdit, onClose }) {
     })
   );
 }
+
+/// 面板拖动：按住标题区上下拖，松手回弹（弹簧），往下拖够远就关掉。
+function useSheetDrag(onClose) {
+  const [phase, setPhase] = useState('idle');
+  const [dy, setDy] = useState(0);
+  const startY = useRef(0);
+
+  const down = (event) => {
+    if (phase !== 'idle') return;
+    if (!event.target.closest('.sheet-bar, .sheet-grabber, .detail-head, .about-head')) return;
+    startY.current = event.clientY;
+    setDy(0);
+    setPhase('drag');
+  };
+  const move = (event) => {
+    if (phase !== 'drag') return;
+    const delta = event.clientY - startY.current;
+    // 往下跟手，往上给点阻尼，像 iOS 的橡皮筋
+    setDy(delta >= 0 ? Math.min(delta, 320) : Math.max(-56, delta * 0.4));
+  };
+  const up = () => {
+    if (phase !== 'drag') return;
+    if (dy > 110) {
+      setPhase('closing');
+      setTimeout(() => onClose(), 240);
+      return;
+    }
+    setPhase('settle');
+    setDy(0);
+    setTimeout(() => setPhase('idle'), 520);
+  };
+
+  const style =
+    phase === 'drag'
+      ? { transform: `translateY(${dy}px)`, transition: 'none' }
+      : phase === 'settle'
+        ? {
+            transform: 'translateY(0px)',
+            transition: 'transform 0.52s cubic-bezier(0.34, 1.6, 0.64, 1)',
+          }
+        : phase === 'closing'
+          ? {
+              transform: 'translateY(110%)',
+              transition: 'transform 0.24s cubic-bezier(0.4, 0, 0.6, 1)',
+            }
+          : undefined;
+
+  return {
+    style,
+    handlers: {
+      onPointerDown: down,
+      onPointerMove: move,
+      onPointerUp: up,
+      onPointerCancel: up,
+    },
+  };
+}
+
