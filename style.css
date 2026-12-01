@@ -14,6 +14,9 @@
   --ot-soft: rgba(168, 100, 0, 0.12);
   --pay: #2f6f8f;
   --danger: #d4503f;
+  --band: #1f7a52;
+  --band-ink: #ffffff;
+  --band-rest: rgba(100, 98, 89, 0.24);
   --rounded: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
   --sans: -apple-system, system-ui, sans-serif;
   color-scheme: light dark;
@@ -36,6 +39,9 @@
     --ot-soft: rgba(255, 179, 64, 0.16);
     --pay: #7cc4e6;
     --danger: #ff6b5a;
+    --band: #2f7d5a;
+    --band-ink: #f2f7f3;
+    --band-rest: rgba(120, 120, 128, 0.34);
   }
 }
 
@@ -950,7 +956,7 @@ select:focus-visible {
   margin-top: 14px;
   padding: 14px 16px 13px;
   border-radius: 20px;
-  background: var(--accent-soft);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 .board-stats {
@@ -1027,7 +1033,7 @@ select:focus-visible {
 .stats-cell {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   min-width: 0;
 }
@@ -1547,53 +1553,54 @@ select:focus-visible {
 .cal-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 3px;
+  column-gap: 0;
+  row-gap: 6px;
 }
 .cal-pad,
 .cal-day {
-  height: 58px;
-  border-radius: 10px;
+  height: 46px;
 }
 .cal-day {
+  position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 6px 0 4px;
+  justify-content: center;
+  border-radius: 12px;
   color: var(--ink);
-  text-align: center;
-  transition: background 0.15s ease;
 }
-.cal-day:active { background: var(--fill); }
-.cal-num { font-size: 14px; font-weight: 600; line-height: 1.2; }
-.cal-day:not(.work):not(.rest):not(.leave):not(.pay) .cal-num {
-  color: var(--muted);
-  font-weight: 500;
+.cal-day:active { opacity: 0.75; }
+.cal-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 0;
 }
-.cal-day.today .cal-num {
-  min-width: 26px;
-  padding: 2px 4px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #fff;
+.cal-band.work {
+  left: 0;
+  right: 0;
+  background: var(--band);
 }
-/* 状态点：上班绿、休息灰、离场橙、生活费蓝 */
-.cal-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
+.cal-band.work.start.both { border-radius: 12px; }
+.cal-band.work.start { border-radius: 12px 0 0 12px; }
+.cal-band.work.end { border-radius: 0 12px 12px 0; }
+.cal-band.off {
+  left: 2px;
+  right: 2px;
+  border-radius: 12px;
+  background: var(--band-rest);
 }
-.cal-dot.work { background: var(--work); }
-.cal-dot.rest { background: var(--muted); opacity: 0.35; }
-.cal-dot.leave { background: var(--ot); }
-.cal-dot.pay { background: var(--pay); }
-.cal-amount {
-  color: var(--muted);
-  font-size: 9px;
+.cal-num {
+  position: relative;
+  z-index: 1;
+  font-size: 14px;
+  font-weight: 600;
   line-height: 1;
-  font-variant-numeric: tabular-nums;
 }
-.cal-amount.pay { color: var(--pay); }
+.cal-day.work .cal-num { color: var(--band-ink); }
+.cal-day:not(.work) .cal-num { color: var(--muted); }
+.cal-day:not(.work):not(.off) .cal-num { font-weight: 500; }
+.cal-day.today { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.cal-day.today .cal-num { font-weight: 700; }
 .cal-day.future { opacity: 0.3; }
 .cal-day:disabled { cursor: default; }
 
