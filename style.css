@@ -2070,3 +2070,8 @@ button.month-name:active { background: var(--fill); }
 .mine-row-extra .stale {
   color: var(--danger);
 }
+
+.detail-btn.ghost {
+  background: var(--fill);
+  color: var(--ink);
+}
