@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-184339';
-import { buildStatementImage } from './wage-image.js?v=20261201-184339';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-191442';
+import { buildStatementImage } from './wage-image.js?v=20261201-191442';
 
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.4.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -284,7 +284,7 @@ export default function App() {
     return { y: now.getFullYear(), m: now.getMonth() };
   });
   const [tab, setTab] = useState('work');
-  const [backupOpen, setBackupOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [detailProject, setDetailProject] = useState(null);
   const [editing, setEditing] = useState(null);
   const [editingProject, setEditingProject] = useState(null);
@@ -936,12 +936,9 @@ export default function App() {
             })
           ]})
 
-          , _jsxs('button', { type: "button", className: "project-line", onClick: () => setEditingProject({ project: activeProject }), children: [
+          , _jsx('div', { className: "project-line", children: 
             _jsx('span', { className: "project-line-name", children: activeProject.name || '设置项目名称'})
-            , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-              _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.6", strokeLinecap: "round", strokeLinejoin: "round",} )
-            })
-          ]})
+          })
 
           , _jsx('section', { className: "statcard", children: 
             _jsxs('div', { className: "board-stats", children: [
@@ -1007,12 +1004,8 @@ export default function App() {
                   const daysValue = record ? Number(record.days) || 0 : 0;
                   const isWorkDay = Boolean(record) && daysValue > 0;
                   const bandTone = isWorkDay ? 'work' : 'off';
-                  return _jsxs('button', {
-                    type: "button",
+                  return _jsxs('div', {
                     className: `cal-day${record ? ` ${bandTone}` : ''}${isToday ? ' today' : ''}${future ? ' future' : ''}`,
-                    disabled: future,
-                    'aria-label': `${cell.day}日${record ? ' 已记' : ''}`,
-                    onClick: () => setEditing(record ? record : { projectId: activeProject.id, date: cell.key }),
  children: [
                     record ? _jsx('span', { className: `cal-band ${bandTone}`, 'aria-hidden': "true"}) : null
                     , _jsx('span', { className: "cal-num", children: cell.day})
@@ -1093,20 +1086,22 @@ export default function App() {
 
           , _jsxs('section', { className: "mine-actions", children: [
             _jsxs('button', { type: "button", className: "mine-row", onClick: () => setExporting(true), children: [
-              _jsx('span', { children: "导出记录"})
+              _jsx('span', { children: "导出备份"})
               , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
                 _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
               })
             ]})
-            , _jsxs('button', { type: "button", className: "mine-row", onClick: () => setBackupOpen(true), children: [
-              _jsx('span', { children: "数据备份"})
-              , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-                _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
-              })
+            , _jsxs('button', { type: "button", className: "mine-row", onClick: () => setAboutOpen(true), children: [
+              _jsx('span', { children: "关于"})
+              , _jsxs('span', { className: "mine-row-extra", children: [
+                `v${APP_VERSION}`
+                , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+                  _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
+                })
+              ]})
             ]})
           ]})
 
-          , _jsx('p', { className: "mine-foot", children: `记工 v${APP_VERSION} · 数据只存在本机，换手机前先在「数据备份」里导出一份`})
         ]})
       )
       }, tab)
@@ -1223,12 +1218,8 @@ export default function App() {
         )
       )
 
-      , backupOpen && (
-        _jsx(BackupSheet, {
-          onExportData: exportData,
-          onImport: () => importRef.current && importRef.current.click(),
-          onClose: () => setBackupOpen(false),}
-        )
+      , aboutOpen && (
+        _jsx(AboutSheet, { onClose: () => setAboutOpen(false)} )
       )
 
       , batch && (
@@ -1567,14 +1558,19 @@ function Row({ record, daily, otHourly, onOpen }) {
 
 function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose }) {
   const isNew = !record.id;
-  const initialStatus =
-    record.status === 'rest' ? 'rest' : record.status === 'leave' ? 'leave' : 'work';
+  const initialShift =
+    record.status === 'rest' || record.status === 'leave'
+      ? 'rest'
+      : record.days === 0.5
+        ? record.note === 'pm' ? 'pm' : 'am'
+        : 'full';
   const [date, setDate] = useState(record.date || todayISO());
-  const [status, setStatus] = useState(initialStatus);
-  const [days, setDays] = useState(
-    initialStatus === 'work' ? (record.days === 0.5 ? 0.5 : 1) : 0
+  const [shift, setShift] = useState(initialShift);
+  const [note, setNote] = useState(
+    record.note === 'living' || record.note === 'wage' ? 'living' : ''
   );
-  const [note, setNote] = useState(record.note || '');
+  const status = shift === 'rest' ? 'rest' : 'work';
+  const days = shift === 'full' ? 1 : shift === 'am' || shift === 'pm' ? 0.5 : 0;
   const [paidText, setPaidText] = useState(record.paid > 0 ? String(record.paid) : '');
   const [overtime, setOvertime] = useState(Boolean(record.overtime && record.overtime.start));
   const [start, setStart] = useState(record.overtime && record.overtime.start ? record.overtime.start : '18:00');
@@ -1620,26 +1616,9 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
       item.projectId === record.projectId && item.date === date && item.id !== record.id
   );
 
-  /// 状态、备注一变，工日跟着给一个合理的数，之后还能在 0.5 / 1 里选。
-  const changeStatus = (next) => {
-    setStatus(next);
-    if (next === 'rest') {
-      setDays(0);
-      if (note === 'am' || note === 'pm') setNote('');
-    } else if (next === 'leave') {
-      // 离场当天不记工日，默认只记一笔发工资。
-      setDays(0);
-      if (note !== 'wage' && note !== 'living') setNote('living');
-    } else {
-      setDays(isPayment ? 1 : note ? 0.5 : 1);
-    }
-  };
-
   const changeNote = (next) => {
-    const payment = next === 'wage' || next === 'living';
     setNote(next);
-    if (status === 'work') setDays(payment ? 1 : next ? 0.5 : 1);
-    if (!payment) setPaidText('');
+    if (next !== 'living') setPaidText('');
   };
 
   const submit = (event) => {
@@ -1651,8 +1630,8 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
       projectId: record.projectId,
       date,
       status,
-      days: status === 'work' ? days : 0,
-      note: status === 'rest' && (note === 'am' || note === 'pm') ? '' : note,
+      days,
+      note: isPayment ? 'living' : shift === 'am' ? 'am' : shift === 'pm' ? 'pm' : '',
       paid: isPayment ? round2(paid) : 0,
       overtime: overtime ? { start, end } : null,
     });
@@ -1691,26 +1670,15 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
           ]})
 
           , _jsxs('div', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "状态"})
+            _jsx('span', { className: "field-label", children: "出勤"})
             , _jsx('span', { className: `select-wrap ${status}`, children: 
-              _jsxs('select', { 'aria-label': "状态", value: status, onChange: (event) => changeStatus(event.target.value), children: [
-                _jsx('option', { value: "work", children: "上班"})
+              _jsxs('select', { 'aria-label': "出勤", value: shift, onChange: (event) => setShift(event.target.value), children: [
+                _jsx('option', { value: "full", children: "整天"})
+                , _jsx('option', { value: "am", children: "半天（上午）"})
+                , _jsx('option', { value: "pm", children: "半天（下午）"})
                 , _jsx('option', { value: "rest", children: "休息"})
-                , _jsx('option', { value: "leave", children: "离场"})
               ]})
             })
-          ]})
-
-          , _jsxs('div', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "工日"})
-            , status !== 'work' ? (
-              _jsx('span', { className: "field-value", children: "0"})
-            ) : (
-              _jsxs('div', { className: "segmented", role: "group", 'aria-label': "工日", children: [
-                _jsx('button', { type: "button", className: days === 0.5 ? 'on' : '', 'aria-pressed': days === 0.5, onClick: () => setDays(0.5), children: "0.5"})
-                , _jsx('button', { type: "button", className: days === 1 ? 'on' : '', 'aria-pressed': days === 1, onClick: () => setDays(1), children: "1"})
-              ]})
-            )
           ]})
 
           , _jsxs('div', { className: "field", children: [
@@ -1722,8 +1690,6 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
                 onChange: (event) => changeNote(event.target.value),
  children: [
                 _jsx('option', { value: "", children: "无"})
-                , _jsx('option', { value: "am", disabled: status !== 'work', children: "上午上班"})
-                , _jsx('option', { value: "pm", disabled: status !== 'work', children: "下午上班"})
                 , _jsx('option', { value: "living", children: "生活费"})
               ]})
             })
@@ -1803,7 +1769,7 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
           , _jsx('b', { children: yuan(wage)})
         ]})
 
-        , _jsx('p', { className: "caption", children: "上午/下午上班自动记 0.5 工日；工日只能选 0.5 或 1。离场当天不记工日，只记生活费。生活费要填金额，单独算支账。"
+        , _jsx('p', { className: "caption", children: "整天记 1 个工日，半天记 0.5 个工日，休息记 0。生活费要填金额，单独算支账，不占工日。"
 
         })
 
@@ -2590,8 +2556,8 @@ function BatchSheet({ projectId, projectName, defaultStart, defaultEnd, records,
 
 /// 首页「今天」的项目切换。
 
-/// 数据备份：单独一个面板，从「我的」进来。
-function BackupSheet({ onExportData, onImport, onClose }) {
+/// 关于：简单介绍这个工具。
+function AboutSheet({ onClose }) {
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
@@ -2603,19 +2569,26 @@ function BackupSheet({ onExportData, onImport, onClose }) {
     _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
       _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), children: [
         _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
-        , _jsxs('div', { className: "datacard", children: [
-          _jsxs('div', { className: "datacard-head", children: [
-            _jsx('span', { className: "datacard-title", children: "数据备份"})
-            , _jsx('span', { className: "datacard-hint", children: "换手机或清数据前先导出一份"})
-          ]})
-          , _jsxs('div', { className: "datacard-actions", children: [
-            _jsx('button', { type: "button", onClick: onExportData, children: "导出数据"})
-            , _jsx('button', { type: "button", onClick: onImport, children: "导入数据"})
-          ]})
+
+        , _jsxs('div', { className: "about-head", children: [
+          _jsx('span', { className: "about-mark", 'aria-hidden': "true", children: "记"})
+          , _jsx('b', { className: "about-name", children: "记工"})
+          , _jsx('span', { className: "about-version", children: `版本 ${APP_VERSION}`})
         ]})
 
-        , _jsx('div', { className: "group action-cancel" , children: 
-          _jsx('button', { type: "button", className: "action-row", onClick: onClose, children: "取消"})
+        , _jsx('p', { className: "about-intro", children: "给工地干活的人用的小工具：记每天上了几个工、加了多少班，自动算工资，月底能直接导出对账单。"})
+
+        , _jsxs('ul', { className: "about-list", children: [
+          _jsx('li', { children: "每个项目单独设日薪，时薪和加班时薪自动算"})
+          , _jsx('li', { children: "记上班、半个工、休息，还能整段补记"})
+          , _jsx('li', { children: "本月统计和项目余额，一眼看到还差多少钱"})
+          , _jsx('li', { children: "可以导出 Word 或图片对账单，也能备份数据"})
+        ]})
+
+        , _jsx('p', { className: "about-note", children: "数据只存在这台手机上，换手机前记得先「导出备份」。"})
+
+        , _jsx('div', { className: "detail-actions", children: 
+          _jsx('button', { type: "button", className: "detail-btn", onClick: onClose, children: "知道了"})
         })
       ]})
     })
