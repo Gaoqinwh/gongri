@@ -2075,3 +2075,24 @@ button.month-name:active { background: var(--fill); }
   background: var(--fill);
   color: var(--ink);
 }
+
+/* 记工页停在离职项目时，给一个回到在职项目的入口 */
+.back-inservice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 88%;
+  margin: -4px auto 12px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.back-inservice svg {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+.back-inservice:active { opacity: 0.75; }
