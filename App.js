@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-232959';
-import { buildStatementImage } from './wage-image.js?v=20261201-232959';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-234320';
+import { buildStatementImage } from './wage-image.js?v=20261201-234320';
 
-const APP_VERSION = '2.11.0';
+const APP_VERSION = '2.12.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -654,11 +654,24 @@ export default function App() {
 
   const deleteProject = (project) => {
     if (projects.length <= 1) return;
+    const removedRecords = records.filter((record) => record.projectId === project.id);
     const next = projects.filter((item) => item.id !== project.id);
     setProjects(next);
     setRecords((list) => list.filter((record) => record.projectId !== project.id));
     if (activeId === project.id) setActiveId(next[0].id);
     setEditingProject(null);
+    // 删项目也能撤销，连它的记录一起放回来
+    showToast(
+      `已删除项目「${project.name || '未命名项目'}」`,
+      () => {
+        setProjects((list) => [...list, project]);
+        setRecords((list) => [...list, ...removedRecords]);
+        setActiveId(project.id);
+        hideToast();
+      },
+      '撤销',
+      7000
+    );
   };
 
   /// 把所有项目和记录导出成 JSON，换手机或清数据前备份用。
