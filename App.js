@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-192142';
-import { buildStatementImage } from './wage-image.js?v=20261201-192142';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-192746';
+import { buildStatementImage } from './wage-image.js?v=20261201-192746';
 
-const APP_VERSION = '2.4.1';
+const APP_VERSION = '2.4.2';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1571,6 +1571,8 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
   );
   const status = shift === 'rest' ? 'rest' : 'work';
   const days = shift === 'full' ? 1 : shift === 'am' || shift === 'pm' ? 0.5 : 0;
+  const shiftLabel =
+    shift === 'am' ? '半天（上午）' : shift === 'pm' ? '半天（下午）' : shift === 'rest' ? '休息' : '整天';
   const [paidText, setPaidText] = useState(record.paid > 0 ? String(record.paid) : '');
   const [overtime, setOvertime] = useState(Boolean(record.overtime && record.overtime.start));
   const [start, setStart] = useState(record.overtime && record.overtime.start ? record.overtime.start : '18:00');
@@ -1671,20 +1673,22 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
 
           , _jsxs('div', { className: "field", children: [
             _jsx('span', { className: "field-label", children: "出勤"})
-            , _jsx('span', { className: `select-wrap ${status}`, children: 
-              _jsxs('select', { 'aria-label': "出勤", value: shift, onChange: (event) => setShift(event.target.value), children: [
+            , _jsxs('span', { className: `select-wrap ${status}`, children: [
+              _jsx('span', { className: "select-value", children: shiftLabel })
+              , _jsxs('select', { 'aria-label': "出勤", value: shift, onChange: (event) => setShift(event.target.value), children: [
                 _jsx('option', { value: "full", children: "整天"})
                 , _jsx('option', { value: "am", children: "半天（上午）"})
                 , _jsx('option', { value: "pm", children: "半天（下午）"})
                 , _jsx('option', { value: "rest", children: "休息"})
               ]})
-            })
+            ]})
           ]})
 
           , _jsxs('div', { className: "field", children: [
             _jsx('span', { className: "field-label", children: "备注"})
-            , _jsx('span', { className: "select-wrap note" , children: 
-              _jsxs('select', {
+            , _jsxs('span', { className: "select-wrap note" , children: [
+              _jsx('span', { className: "select-value", children: note === 'living' ? '生活费' : '无' })
+              , _jsxs('select', {
                 'aria-label': "备注",
                 value: note,
                 onChange: (event) => changeNote(event.target.value),
@@ -1692,7 +1696,7 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
                 _jsx('option', { value: "", children: "无"})
                 , _jsx('option', { value: "living", children: "生活费"})
               ]})
-            })
+            ]})
           ]})
 
           , isPayment && (
