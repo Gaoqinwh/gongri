@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-143718';
-import { buildStatementImage } from './wage-image.js?v=20261201-143718';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-145719';
+import { buildStatementImage } from './wage-image.js?v=20261201-145719';
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.4.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -989,7 +989,6 @@ export default function App() {
 
           , _jsxs('button', { type: "button", className: "project-line", onClick: () => setEditingProject({ project: activeProject }), children: [
             _jsx('span', { className: "project-line-name", children: activeProject.name || '设置项目名称'})
-            , _jsx('span', { className: "project-line-rate", children: rates.daily > 0 ? `日薪 ¥${amountFmt.format(rates.daily)}` : '设置日薪'})
             , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
               _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.6", strokeLinecap: "round", strokeLinejoin: "round",} )
             })
@@ -1057,35 +1056,33 @@ export default function App() {
                   const paid = record ? Number(record.paid) || 0 : 0;
                   const wage = record ? recordWage(record, rates.daily, rates.otHourly) : 0;
                   const daysValue = record ? Number(record.days) || 0 : 0;
-                  let tone = '';
-                  let amount = 0;
-                  let payAmount = false;
-                  if (record) {
-                    if (daysValue > 0) {
-                      tone = 'work';
-                      amount = wage;
-                    } else if (record.status === 'leave') {
-                      tone = 'leave';
-                      amount = paid;
-                      payAmount = paid > 0;
-                    } else if (paid > 0) {
-                      tone = 'pay';
-                      amount = paid;
-                      payAmount = true;
-                    } else {
-                      tone = 'rest';
-                    }
-                  }
+                  const isWorkDay = Boolean(record) && daysValue > 0;
+                  const prevCell = calendarCells[index - 1];
+                  const nextCell = calendarCells[index + 1];
+                  const prevWork =
+                    index % 7 !== 0 && Boolean(prevCell) && prevCell.record &&
+                    (Number(prevCell.record.days) || 0) > 0;
+                  const nextWork =
+                    index % 7 !== 6 && Boolean(nextCell) && nextCell.record &&
+                    (Number(nextCell.record.days) || 0) > 0;
+                  const bandTone = isWorkDay ? 'work' : 'off';
+                  const bandRound =
+                    isWorkDay && !prevWork && !nextWork
+                      ? ' both'
+                      : isWorkDay && !prevWork
+                        ? ' start'
+                        : isWorkDay && !nextWork
+                          ? ' end'
+                          : '';
                   return _jsxs('button', {
                     type: "button",
-                    className: `cal-day${record ? ` ${tone}` : ''}${isToday ? ' today' : ''}${future ? ' future' : ''}`,
+                    className: `cal-day${record ? ` ${bandTone}` : ''}${isToday ? ' today' : ''}${future ? ' future' : ''}`,
                     disabled: future,
                     'aria-label': `${cell.day}日${record ? ' 已记' : ''}`,
                     onClick: () => setEditing(record ? record : { projectId: activeProject.id, date: cell.key }),
  children: [
-                    _jsx('span', { className: "cal-num", children: cell.day})
-                    , record ? _jsx('span', { className: `cal-dot ${tone}`, 'aria-hidden': "true"}) : null
-                    , amount > 0 ? _jsx('span', { className: `cal-amount${payAmount ? ' pay' : ''}`, children: calYuan(amount)}) : null
+                    record ? _jsx('span', { className: `cal-band ${bandTone}${bandRound}`, 'aria-hidden': "true"}) : null
+                    , _jsx('span', { className: "cal-num", children: cell.day})
                   ]}, cell.key);
                 })
               })
