@@ -316,15 +316,22 @@ function summaryXml(section, periodWord, fields = {}) {
 
 /// 多个项目时每节开头的项目名和这段时间。
 function sectionHead(section) {
+  const rate = section.rate || {};
+  const rateText = rate.daily
+    ? `日薪 ${rate.daily} · 时薪 ${rate.hourly} · 加班时薪 ${rate.otHourly}`
+    : '';
   return (
     paragraph(run(section.project, { bold: true, size: 30, color: '1F3A2D' }), {
       after: 40,
       keepNext: true,
     }) +
     paragraph(run(`${section.periodLabel} 记工明细`, { size: 20, color: MUTED }), {
-      after: 160,
+      after: rateText ? 40 : 160,
       keepNext: true,
-    })
+    }) +
+    (rateText
+      ? paragraph(run(rateText, { size: 18, color: MUTED }), { after: 160, keepNext: true })
+      : '')
   );
 }
 
