@@ -1,6 +1,6 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-134310';
-import { buildStatementImage } from './wage-image.js?v=20261201-134310';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-134921';
+import { buildStatementImage } from './wage-image.js?v=20261201-134921';
 
 const APP_VERSION = '1.0.0';
 
@@ -985,11 +985,13 @@ export default function App() {
             ]})
           ]})
 
-          , _jsx(ProjectCard, {
-            project: activeProject,
-            records: records,
-            onEdit: () => setEditingProject({ project: activeProject }),}
-          )
+          , _jsxs('button', { type: "button", className: "project-line", onClick: () => setEditingProject({ project: activeProject }), children: [
+            _jsx('span', { className: "project-line-name", children: activeProject.name || '设置项目名称'})
+            , _jsx('span', { className: "project-line-rate", children: rates.daily > 0 ? `日薪 ¥${amountFmt.format(rates.daily)}` : '设置日薪'})
+            , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+              _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.6", strokeLinecap: "round", strokeLinejoin: "round",} )
+            })
+          ]})
 
           , _jsx('section', { className: "statcard", children: 
             _jsxs('div', { className: "board-stats", children: [
