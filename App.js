@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-171614';
-import { buildStatementImage } from './wage-image.js?v=20261201-171614';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261201-184339';
+import { buildStatementImage } from './wage-image.js?v=20261201-184339';
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.2.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -285,6 +285,7 @@ export default function App() {
   });
   const [tab, setTab] = useState('work');
   const [backupOpen, setBackupOpen] = useState(false);
+  const [detailProject, setDetailProject] = useState(null);
   const [editing, setEditing] = useState(null);
   const [editingProject, setEditingProject] = useState(null);
   const [menuProject, setMenuProject] = useState(null);
@@ -909,14 +910,7 @@ export default function App() {
       _jsx('div', { className: "view", children: 
       tab === 'work' ? (
         _jsxs(_Fragment, { children: [
-          _jsxs('button', { type: "button", className: "project-line", onClick: () => setEditingProject({ project: activeProject }), children: [
-            _jsx('span', { className: "project-line-name", children: activeProject.name || '设置项目名称'})
-            , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-              _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.6", strokeLinecap: "round", strokeLinejoin: "round",} )
-            })
-          ]})
-
-          , _jsxs('div', { className: "month-nav", children: [
+          _jsxs('div', { className: "month-nav", children: [
             _jsx('button', {
               className: "month-arrow",
               'aria-label': "上个月",
@@ -939,6 +933,13 @@ export default function App() {
               _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
                 _jsx('path', { d: "M9.5 5.5 16 12l-6.5 6.5"    , fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round",} )
               })
+            })
+          ]})
+
+          , _jsxs('button', { type: "button", className: "project-line", onClick: () => setEditingProject({ project: activeProject }), children: [
+            _jsx('span', { className: "project-line-name", children: activeProject.name || '设置项目名称'})
+            , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+              _jsx('path', { d: "M9 6l6 6-6 6"    , fill: "none", stroke: "currentColor", strokeWidth: "2.6", strokeLinecap: "round", strokeLinejoin: "round",} )
             })
           ]})
 
@@ -1005,23 +1006,7 @@ export default function App() {
                   const wage = record ? recordWage(record, rates.daily, rates.otHourly) : 0;
                   const daysValue = record ? Number(record.days) || 0 : 0;
                   const isWorkDay = Boolean(record) && daysValue > 0;
-                  const prevCell = calendarCells[index - 1];
-                  const nextCell = calendarCells[index + 1];
-                  const prevWork =
-                    index % 7 !== 0 && Boolean(prevCell) && prevCell.record &&
-                    (Number(prevCell.record.days) || 0) > 0;
-                  const nextWork =
-                    index % 7 !== 6 && Boolean(nextCell) && nextCell.record &&
-                    (Number(nextCell.record.days) || 0) > 0;
                   const bandTone = isWorkDay ? 'work' : 'off';
-                  const bandRound =
-                    isWorkDay && !prevWork && !nextWork
-                      ? ' both'
-                      : isWorkDay && !prevWork
-                        ? ' start'
-                        : isWorkDay && !nextWork
-                          ? ' end'
-                          : '';
                   return _jsxs('button', {
                     type: "button",
                     className: `cal-day${record ? ` ${bandTone}` : ''}${isToday ? ' today' : ''}${future ? ' future' : ''}`,
@@ -1029,7 +1014,7 @@ export default function App() {
                     'aria-label': `${cell.day}日${record ? ' 已记' : ''}`,
                     onClick: () => setEditing(record ? record : { projectId: activeProject.id, date: cell.key }),
  children: [
-                    record ? _jsx('span', { className: `cal-band ${bandTone}${bandRound}`, 'aria-hidden': "true"}) : null
+                    record ? _jsx('span', { className: `cal-band ${bandTone}`, 'aria-hidden': "true"}) : null
                     , _jsx('span', { className: "cal-num", children: cell.day})
                   ]}, cell.key);
                 })
@@ -1076,9 +1061,7 @@ export default function App() {
         ]})
       ) : (
         _jsxs(_Fragment, { children: [
-          _jsx('h1', { className: "page-title", children: "我的"})
-
-          , _jsx(HomeSummary, {
+          _jsx(HomeSummary, {
             projects: projects,
             records: records,
             yearStart: lunarRange.start,
@@ -1095,7 +1078,7 @@ export default function App() {
                   records: records,
                   active: project.id === inServiceId,
                   showState: true,
-                  onOpen: () => openProject(project.id),
+                  onOpen: () => setDetailProject(project),
                   onMenu: () => setMenuProject(project),})}, project.id
               )
             ))
@@ -1122,6 +1105,8 @@ export default function App() {
               })
             ]})
           ]})
+
+          , _jsx('p', { className: "mine-foot", children: `记工 v${APP_VERSION} · 数据只存在本机，换手机前先在「数据备份」里导出一份`})
         ]})
       )
       }, tab)
@@ -1137,8 +1122,9 @@ export default function App() {
         ]})
       )
 
-      , _jsxs('nav', { className: "tabbar", children: [
-        _jsxs('button', {
+      , _jsxs('nav', { className: `tabbar${tab === 'mine' ? ' mine' : ''}`, children: [
+        _jsx('span', { className: "tab-ind", 'aria-hidden': "true"})
+        , _jsxs('button', {
           type: "button",
           className: tab === 'work' ? 'on' : '',
           'aria-pressed': tab === 'work',
@@ -1220,6 +1206,20 @@ export default function App() {
           onImport: () => importRef.current && importRef.current.click(),
           onExportImage: runImageExport,
           onClose: () => setExporting(false),}
+        )
+      )
+
+      , detailProject && (
+        _jsx(ProjectDetailSheet, {
+          project: detailProject,
+          records: records,
+          active: detailProject.id === inServiceId,
+          onEdit: () => {
+            const target = detailProject;
+            setDetailProject(null);
+            setEditingProject({ project: target });
+          },
+          onClose: () => setDetailProject(null),}
         )
       )
 
@@ -1454,7 +1454,7 @@ function SwipeRow({ children, onDelete, disabled }) {
   };
 
   return (
-    _jsxs('div', { className: "swipe-row", onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up, onPointerLeave: up, onClickCapture: clickCapture, children: [
+    _jsxs('div', { className: `swipe-row${dx !== 0 || dragging ? ' swiping' : ''}`, onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up, onPointerLeave: up, onClickCapture: clickCapture, children: [
       _jsx('button', { type: "button", className: "swipe-del", onClick: onDelete, 'aria-hidden': dx === 0 ? "true" : undefined, tabIndex: dx === 0 ? -1 : undefined, children: [
         _jsx('span', { children: "删除"})
         , _jsx('span', { children: "删除"})
@@ -1514,32 +1514,6 @@ function ProjectCard({ project, records, onOpen, onEdit, onMenu, active, showSta
       ]})
 
       , _jsx('div', { className: "summary-divider", 'aria-hidden': "true",} )
-
-      , _jsx('p', { className: "summary-total", children: `本项目累计 ${trim(allDays)} 个工日 · 加班 ${trim(allHours)} 小时`})
-
-      , onEdit ? (
-        _jsxs('button', {
-          type: "button",
-          className: "rate-line",
-          onClick: (event) => {
-            event.stopPropagation();
-            onEdit();
-          },
- children: [
-          rateText
-          , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
-            _jsx('path', { d: "M9 6l6 6-6 6"   , fill: "none", stroke: "currentColor", strokeWidth: "2.6", strokeLinecap: "round", strokeLinejoin: "round",} )
-          })
-        ]})
-      ) : (
-        _jsx('p', { className: "rate-line", children: rateText})
-      )
-
-      , _jsx('p', { className: "summary-split", children: 
-        `本项目总工资 ¥${moneyFmt.format(round2(allWage))} · 支账 ¥${moneyFmt.format(
-          round2(allPaid)
-        )}`
-      })
 
       , _jsx('p', { className: "summary-label", children: balance >= 0 ? '应得工资余额' : '支账'})
       , _jsx('div', { className: "summary-number", children: 
@@ -2642,6 +2616,65 @@ function BackupSheet({ onExportData, onImport, onClose }) {
 
         , _jsx('div', { className: "group action-cancel" , children: 
           _jsx('button', { type: "button", className: "action-row", onClick: onClose, children: "取消"})
+        })
+      ]})
+    })
+  );
+}
+
+/// 项目总详情：从「我的」点项目卡进来。
+function ProjectDetailSheet({ project, records, active, onEdit, onClose }) {
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const rates = projectRates(project);
+  const own = records.filter((record) => record.projectId === project.id);
+  const allWage = own.reduce((sum, record) => sum + recordWage(record, rates.daily, rates.otHourly), 0);
+  const allPaid = own.reduce((sum, record) => sum + (Number(record.paid) || 0), 0);
+  const allDays = own.reduce((sum, record) => sum + (Number(record.days) || 0), 0);
+  const allHours = own.reduce((sum, record) => sum + overtimeHours(record.overtime), 0);
+  const balance = round2(allWage - allPaid);
+  const { main, sub } = splitProjectName(project.name);
+
+  const row = (label, value) => _jsxs('div', { className: "detail-row", children: [
+    _jsx('span', { children: label})
+    , _jsx('b', { children: value})
+  ]}, label);
+
+  return (
+    _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
+      _jsxs('div', { className: "sheet", onClick: (event) => event.stopPropagation(), children: [
+        _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
+
+        , _jsxs('div', { className: "detail-head", children: [
+          _jsxs('div', { className: "detail-name", children: [
+            _jsx('b', { children: main || '未命名项目'})
+            , sub && _jsx('span', { children: sub})
+          ]})
+          , _jsx('span', { className: `project-state${active ? ' on' : ''}`, children: active ? '在职' : '离职'})
+        ]})
+
+        , _jsxs('div', { className: "detail-rows", children: [
+          row('累计工日', `${trim(allDays)} 个`)
+          , row('加班', `${trim(allHours)} 小时`)
+          , row('日薪', rates.daily > 0 ? yuan(rates.daily) : '未设置')
+          , row('时薪', rates.daily > 0 ? yuan(rates.hourly) : '—')
+          , row('加班时薪', rates.daily > 0 ? yuan(rates.otHourly) : '—')
+          , row('总工资', yuan(allWage))
+          , row('支账', yuan(allPaid))
+        ]})
+
+        , _jsxs('div', { className: "detail-total", children: [
+          _jsx('span', { children: balance >= 0 ? '应得工资余额' : '支账'})
+          , _jsx('b', { children: yuan(balance >= 0 ? balance : allPaid)})
+        ]})
+
+        , _jsx('div', { className: "detail-actions", children: 
+          _jsx('button', { type: "button", className: "detail-btn", onClick: onEdit, children: "项目设置"})
         })
       ]})
     })
