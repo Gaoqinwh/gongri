@@ -2133,3 +2133,14 @@ select:focus-visible {
   .view { transition: none; }
   .page.sheet-open .view { transform: none; opacity: 1; }
 }
+
+/* 面板标题区可拖动：不让浏览器把它当滚动 */
+.sheet-bar,
+.sheet-grabber,
+.detail-head,
+.about-head {
+  touch-action: none;
+}
+.sheet {
+  will-change: transform;
+}
