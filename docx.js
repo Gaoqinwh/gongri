@@ -101,6 +101,7 @@ function table(widths, rows) {
     '<w:tbl><w:tblPr>' +
     `<w:tblW w:w="${total}" w:type="dxa"/>` +
     '<w:jc w:val="center"/>' +
+    '<w:tblInd w:w="0" w:type="dxa"/>' +
     `<w:tblBorders>${borders}</w:tblBorders>` +
     '<w:tblLayout w:type="fixed"/>' +
     '<w:tblCellMar>' +
@@ -114,7 +115,7 @@ function table(widths, rows) {
   );
 }
 
-const TABLE_WIDTH = 9200;
+const TABLE_WIDTH = 8600;
 
 /// 一天的明细表：日期 / 状态 / 工日 / 加班 / 工资 / 备注。
 /// 加班时间段写进「加班」格，备注（含生活费金额）写进「备注」格，不再单独占一行。
