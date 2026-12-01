@@ -117,7 +117,7 @@ function table(widths, rows) {
 const TABLE_WIDTH = 9600;
 
 /// 一天的明细表：日期 / 状态 / 工日 / 加班 / 工资，加班时间和备注折成第二行。
-function rowsTable(rows, fields = {}) {
+function rowsTable(rows, fields = {}, groups = null) {
   const show = {
     days: fields.days !== false,
     overtime: fields.overtime !== false,
@@ -148,7 +148,7 @@ function rowsTable(rows, fields = {}) {
   );
 
   const body = [];
-  for (const item of rows) {
+  const emitRow = (item) => {
     const isPayment = item.note === '发工资' || item.note === '生活费';
     const noteColor = isPayment ? PAY : INK;
 
@@ -216,6 +216,42 @@ function rowsTable(rows, fields = {}) {
         ])
       );
     }
+  };
+
+  if (groups && groups.length > 0) {
+    groups.forEach((group) => {
+      body.push(
+        row([
+          cell(
+            paragraph(run(group.label, { bold: true, size: 20, color: GREEN }), {
+              align: 'left',
+              before: 120,
+            }),
+            TABLE_WIDTH,
+            { span, fill: 'EDF4EF' }
+          ),
+        ])
+      );
+      group.rows.forEach(emitRow);
+      const bits = [];
+      if (group.summary.days) bits.push(`${group.summary.days} 个工日`);
+      if (group.summary.hours) bits.push(`加班 ${group.summary.hours} 小时`);
+      bits.push(`工资 ${group.summary.wage}`);
+      if (group.summary.paid !== '¥0.00') bits.push(`支账 ${group.summary.paid}`);
+      body.push(
+        row([
+          cell(
+            paragraph(run(`本月合计：${bits.join('  ·  ')}`, { size: 17, bold: true, color: INK }), {
+              align: 'right',
+            }),
+            TABLE_WIDTH,
+            { span, fill: 'F7FAF8' }
+          ),
+        ])
+      );
+    });
+  } else {
+    rows.forEach(emitRow);
   }
 
   const tableNote = row([
@@ -399,11 +435,25 @@ function documentXml(data) {
       after: 200,
     });
 
-  const parts = [];
+  // 单项目导出时，标题下面也标一下单价，老板核对时不用再问
+  const onlySection = sections[0];
+  const onlyRate = !multi && onlySection && onlySection.rate ? onlySection.rate : null;
+  const rateLine =
+    onlyRate && onlyRate.daily
+      ? paragraph(
+          run(
+            `日薪 ${onlyRate.daily}　·　时薪 ${onlyRate.hourly}　·　加班时薪 ${onlyRate.otHourly}`,
+            { size: 18, color: MUTED }
+          ),
+          { align: 'center', after: 180 }
+        )
+      : '';
+
+  const parts = [rateLine];
   sections.forEach((section, index) => {
     if (index > 0) parts.push(pageBreak());
     if (multi) parts.push(sectionHead(section));
-    parts.push(rowsTable(section.rows, data.fields));
+    parts.push(rowsTable(section.rows, data.fields, section.months || null));
     parts.push(divider());
     parts.push(summaryXml(section, periodWord, data.fields));
   });
