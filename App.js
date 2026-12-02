@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261202-082845';
-import { buildStatementImage } from './wage-image.js?v=20261202-082845';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261202-083114';
+import { buildStatementImage } from './wage-image.js?v=20261202-083114';
 
-const APP_VERSION = '2.12.4';
+const APP_VERSION = '2.12.5';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -372,6 +372,13 @@ export default function App() {
     } catch (error) {}
   }, []);
 
+  // 网页版首屏有一层静态开屏（index.html 的 #boot-splash）：React 起来就接过来，
+  // 不管这次要不要播开屏，都要把它收掉、把状态栏颜色还回去。
+  useEffect(() => {
+    const boot = document.getElementById('boot-splash');
+    if (boot) boot.remove();
+  }, []);
+
   const [booting, setBooting] = useState(() => {
     try {
       return (
@@ -382,6 +389,15 @@ export default function App() {
       return true;
     }
   });
+  useEffect(() => {
+    if (!booting) {
+      restoreThemeColor();
+      return undefined;
+    }
+    const timer = setTimeout(restoreThemeColor, 1600);
+    return () => clearTimeout(timer);
+  }, [booting]);
+
   const pendingUpdate = useRef(null);
   const importRef = useRef(null);
 
@@ -1561,29 +1577,23 @@ function useAnimatedNumber(target, key, duration = 900) {
   return display;
 }
 
+/// 开屏结束后，把状态栏颜色还给页面（网页版 index.html 里会临时改成墨绿）。
+function restoreThemeColor() {
+  const backup = window.__themeBackup;
+  if (!Array.isArray(backup)) return;
+  backup.forEach(([meta, value]) => {
+    if (meta && value !== null && meta.isConnected) meta.setAttribute('content', value);
+  });
+  window.__themeBackup = null;
+}
+
 /// 开屏：图标、名称、版本，约 1.5 秒后淡出到首页。
 function Splash({ version, onDone }) {
   const [leaving, setLeaving] = useState(false);
 
-  // 网页版首屏有一层静态开屏（index.html 里的 #boot-splash），React 一起来就接过来
-  useEffect(() => {
-    const boot = document.getElementById('boot-splash');
-    if (boot) boot.remove();
-  }, []);
-
   useEffect(() => {
     const fade = setTimeout(() => setLeaving(true), 1050);
-    const done = setTimeout(() => {
-      // 开屏结束，状态栏颜色还给页面
-      const backup = window.__themeBackup;
-      if (Array.isArray(backup)) {
-        backup.forEach(([meta, value]) => {
-          if (meta && value !== null) meta.setAttribute('content', value);
-        });
-        window.__themeBackup = null;
-      }
-      onDone();
-    }, 1500);
+    const done = setTimeout(onDone, 1500);
     return () => {
       clearTimeout(fade);
       clearTimeout(done);
