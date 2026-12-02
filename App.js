@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261202-075933';
-import { buildStatementImage } from './wage-image.js?v=20261202-075933';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261202-082845';
+import { buildStatementImage } from './wage-image.js?v=20261202-082845';
 
-const APP_VERSION = '2.12.3';
+const APP_VERSION = '2.12.4';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1565,9 +1565,25 @@ function useAnimatedNumber(target, key, duration = 900) {
 function Splash({ version, onDone }) {
   const [leaving, setLeaving] = useState(false);
 
+  // 网页版首屏有一层静态开屏（index.html 里的 #boot-splash），React 一起来就接过来
+  useEffect(() => {
+    const boot = document.getElementById('boot-splash');
+    if (boot) boot.remove();
+  }, []);
+
   useEffect(() => {
     const fade = setTimeout(() => setLeaving(true), 1050);
-    const done = setTimeout(onDone, 1500);
+    const done = setTimeout(() => {
+      // 开屏结束，状态栏颜色还给页面
+      const backup = window.__themeBackup;
+      if (Array.isArray(backup)) {
+        backup.forEach(([meta, value]) => {
+          if (meta && value !== null) meta.setAttribute('content', value);
+        });
+        window.__themeBackup = null;
+      }
+      onDone();
+    }, 1500);
     return () => {
       clearTimeout(fade);
       clearTimeout(done);
