@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261202-092958';
-import { buildStatementImage } from './wage-image.js?v=20261202-092958';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261202-095404';
+import { buildStatementImage } from './wage-image.js?v=20261202-095404';
 
-const APP_VERSION = '2.12.6';
+const APP_VERSION = '2.12.7';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
