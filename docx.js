@@ -346,7 +346,17 @@ function summaryXml(section, periodWord, fields = {}) {
       ? paragraph(moneyParts, { after: 40 })
       : '') +
     (totalParts.length
-      ? paragraph(totalParts, { after: 110 })
+      ? paragraph(totalParts, { after: 60 })
+      : '') +
+    (section.opening && show.balance !== false
+      ? paragraph(
+          [
+            run(`期初余额 ${section.opening.balance}`, { size: 18, color: MUTED }),
+            run(`　→　本期净增 ${section.periodDelta}`, { size: 18, color: MUTED }),
+            run(`　→　期末余额 ${totals.balance}`, { size: 18, color: MUTED }),
+          ],
+          { after: 110 }
+        )
       : '') +
     (fields.balance !== false
       ? paragraph(
@@ -473,9 +483,27 @@ function documentXml(data) {
   });
   if (multi && data.grand) parts.push(grandXml(data.grand, sections.length, periodWord, data.fields));
 
+  const signLine = paragraph(
+    [
+      run('工人签字：', { size: 18, color: INK }),
+      run('＿＿＿＿＿＿＿＿', { size: 18, color: INK }),
+      run('　　老板签字：', { size: 18, color: INK }),
+      run('＿＿＿＿＿＿＿＿', { size: 18, color: INK }),
+    ],
+    { before: 360, after: 80 }
+  );
+  const dateLine = paragraph(
+    [
+      run('日期：', { size: 18, color: INK }),
+      run('＿＿＿＿年＿＿月＿＿日', { size: 18, color: INK }),
+      run('　　核对无误后双方各留一份', { size: 15, color: '9A9A9A' }),
+    ],
+    { after: 120 }
+  );
+
   const footer = paragraph(run('由「记工」导出', { size: 15, color: '9A9A9A' }), {
     align: 'right',
-    before: 260,
+    before: 120,
   });
 
   return (
@@ -484,6 +512,8 @@ function documentXml(data) {
     '<w:body>' +
     head +
     parts.join('') +
+    signLine +
+    dateLine +
     footer +
     '<w:sectPr>' +
     '<w:pgSz w:w="11906" w:h="16838"/>' +
