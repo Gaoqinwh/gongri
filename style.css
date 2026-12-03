@@ -2286,3 +2286,88 @@ button.detail-list-row:active {
   font-weight: 600;
 }
 .datacard-restore:active { opacity: 0.7; }
+
+/* 全部记录：搜索 + 流水 */
+.sheet.tall {
+  height: min(86dvh, 760px);
+  display: flex;
+  flex-direction: column;
+}
+.ledger-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 4px 0 8px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: var(--fill);
+  color: var(--muted);
+}
+.ledger-search svg { flex: none; width: 16px; height: 16px; }
+.ledger-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  color: var(--ink);
+  outline: none;
+}
+.ledger-sum {
+  margin: 0 2px 8px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ledger-list {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.ledger-row {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--hairline);
+}
+.ledger-date {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ledger-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.ledger-main b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ledger-main em {
+  font-size: 11.5px;
+  font-style: normal;
+  color: var(--muted);
+}
+.ledger-money {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  font-variant-numeric: tabular-nums;
+}
+.ledger-money b { font-size: 13.5px; font-weight: 700; }
+.ledger-money i { font-size: 12px; font-style: normal; color: var(--pay); }
+.ledger-empty {
+  margin: 18px 2px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-align: center;
+}
