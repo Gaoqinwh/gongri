@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-200156';
-import { buildStatementImage } from './wage-image.js?v=20261203-200156';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-200612';
+import { buildStatementImage } from './wage-image.js?v=20261203-200612';
 
-const APP_VERSION = '2.17.0';
+const APP_VERSION = '2.18.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -193,6 +193,7 @@ function normalizeProject(project, index) {
     id: typeof source.id === 'string' && source.id ? source.id : `p${index + 1}`,
     name: typeof source.name === 'string' ? source.name : '',
     daily: Number(source.daily) > 0 ? Number(source.daily) : 0,
+    status: source.status === 'active' || source.status === 'left' ? source.status : '',
     normHours: Number(source.normHours) > 0 ? Number(source.normHours) : DEFAULT_NORM_HOURS,
     otHours: Number(source.otHours) > 0 ? Number(source.otHours) : DEFAULT_OT_HOURS,
   };
@@ -597,28 +598,32 @@ export default function App() {
 
   const activeProject = projects.find((project) => project.id === activeId) || projects[0];
 
-  /// 在职 = 最近一条真正上工（工日 > 0）的项目，且不超过 30 天；生活费、休息、离职记录都不算。
-  const inServiceId = useMemo(() => {
+  /// 在职状态按项目各自算：手动设过就听手动的，否则看自己最近 30 天有没有上工（工日或加班）。
+  const inServiceIds = useMemo(() => {
     const today = todayISO();
-    let best = null;
-    for (const project of projects) {
-      let last = null;
-      for (const record of records) {
-        if (record.projectId !== project.id) continue;
-        if ((Number(record.days) || 0) <= 0) continue;
-        if (!last || record.date > last) last = record.date;
+    const ids = [];
+    projects.forEach((project) => {
+      if (project.status === 'left') return;
+      if (project.status === 'active') {
+        ids.push(project.id);
+        return;
       }
-      if (manualInService && manualInService.id === project.id && manualInService.date) {
-        if (!last || manualInService.date > last) last = manualInService.date;
+      let last = '';
+      records.forEach((record) => {
+        if (record.projectId !== project.id) return;
+        if ((Number(record.days) || 0) <= 0 && overtimeHours(record.overtime) <= 0) return;
+        if (record.date > last) last = record.date;
+      });
+      if (!last) {
+        if (project.id === activeId) ids.push(project.id);
+        return;
       }
-      if (!last) continue;
-      if (!best || last > best.date) best = { id: project.id, date: last };
-    }
-    // 一条上工记录都还没有时，先按当前打开的项目算在职。
-    if (!best) return activeId;
-    const gap = (fromISO(today) - fromISO(best.date)) / 86400000;
-    return gap <= 30 ? best.id : null;
-  }, [projects, records, manualInService, activeId]);
+      if ((fromISO(today) - fromISO(last)) / 86400000 <= 30) ids.push(project.id);
+    });
+    return ids;
+  }, [projects, records, activeId]);
+
+  const inServiceId = inServiceIds.length > 0 ? inServiceIds[0] : null;
   const rates = projectRates(activeProject);
 
   const now = new Date();
@@ -996,7 +1001,7 @@ export default function App() {
   };
 
   /// 「记一笔」永远按实际时间带上今天的日期（翻到别的月份也一样）。
-  const openAdd = () => setEditing({ projectId: activeProject.id, date: todayISO() });
+  const openAdd = (day) => setEditing({ projectId: activeProject.id, date: day || todayISO() });
 
   /// 首页「今天」的一键记工。
 
@@ -1327,8 +1332,8 @@ export default function App() {
   useEffect(() => {
     if (bootedRef.current) return;
     bootedRef.current = true;
-    if (inServiceId && inServiceId !== activeId) setActiveId(inServiceId);
-  }, [inServiceId, activeId]);
+    if (inServiceIds.length > 0 && !inServiceIds.includes(activeId)) setActiveId(inServiceIds[0]);
+  }, [inServiceIds, activeId]);
 
   const projectCount = projects.length;
   const backupDays = backupAt
@@ -1417,11 +1422,14 @@ export default function App() {
               })
             })
           ]})
-          , _jsx('div', { className: "project-line", children: 
+          , _jsxs('button', { type: "button", className: "project-line", onClick: () => setDetailProject(activeProject), 'aria-label': "查看项目详情", children: [
             _jsx('span', { className: "project-line-name", children: 
               activeProject.name || '设置项目名称'
             })
-          })
+            , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+              _jsx('path', { d: "M9 5.5 15.5 12 9 18.5"     , fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round",} )
+            })
+          ]})
           , inServiceProject && inServiceProject.id !== activeProject.id && (
             _jsxs('button', { type: "button", className: "back-inservice", onClick: () => openProject(inServiceProject.id), children: [
               _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
@@ -1526,18 +1534,30 @@ export default function App() {
                   const record = cell.record;
                   const isToday = cell.key === todayISO();
                   const future = cell.key > todayISO();
-                  const paid = record ? Number(record.paid) || 0 : 0;
-                  const wage = record ? recordWage(record, rates.daily, rates.otHourly) : 0;
+                  const dayPayments = paymentsOnDate(payments, activeProject.id, cell.key);
                   const daysValue = record ? Number(record.days) || 0 : 0;
                   const isWorkDay = Boolean(record) && daysValue > 0;
                   const halfDay = isWorkDay && daysValue < 1;
                   const bandTone = isWorkDay ? 'work' : 'off';
-                  return _jsxs('div', { className: `cal-day${record ? ` ${bandTone}${halfDay ? (recordHalf(record) === 'pm' ? ' half half-pm' : ' half half-am') : ''}` : ''}${isToday ? ' today' : ''}${future ? ' future' : ''}`, children: [
-                    record ? _jsx('span', { className: `cal-band ${bandTone}`, 'aria-hidden': "true",} ) : null
-                    , _jsx('span', { className: "cal-num", children: 
-                      cell.day
-                    })
-                  ]}, cell.key);
+                  return (
+                    _jsxs('button', {
+                      type: "button",
+                      className: `cal-day${record ? ` ${bandTone}${halfDay ? (recordHalf(record) === 'pm' ? ' half half-pm' : ' half half-am') : ''}` : ''}${dayPayments.length > 0 ? ' has-pay' : ''}${isToday ? ' today' : ''}${future ? ' future' : ''}`,
+
+                      disabled: future,
+                      onClick: () => {
+                        if (record) setEditing(record);
+                        else openAdd(cell.key);
+                      },
+                      'aria-label': `${cell.day}日${record ? '，已记，点开修改' : '，点一下记一笔'}`,
+ children: [
+                      record ? _jsx('span', { className: `cal-band ${bandTone}`, 'aria-hidden': "true",} ) : null
+                      , _jsx('span', { className: "cal-num", children: 
+                        cell.day
+                      })
+                      , dayPayments.length > 0 && _jsx('span', { className: "cal-pay", 'aria-hidden': "true",} )
+                    ]}, cell.key)
+                  );
                 })
               })
             ]})
@@ -1611,7 +1631,7 @@ export default function App() {
                   project: project,
                   records: records,
                   payments: payments,
-                  active: project.id === inServiceId,
+                  active: inServiceIds.includes(project.id),
                   showState: true,
                   onOpen: () => setDetailProject(project),
                   onMenu: () => setMenuProject(project),}
@@ -1707,10 +1727,18 @@ export default function App() {
         )
       )
       , menuProject && (
-        _jsx(ProjectMenu, { project: menuProject, canDelete: projectCount > 1, active: menuProject.id === inServiceId, onSetActive: () => {
+        _jsx(ProjectMenu, { project: menuProject, canDelete: projectCount > 1, active: inServiceIds.includes(menuProject.id), onSetActive: () => {
             const target = menuProject;
-            setManualInService({ id: target.id, date: todayISO() });
+            setProjects((list) =>
+              list.map((item) => (item.id === target.id ? { ...item, status: 'active' } : item))
+            );
             setActiveId(target.id);
+            setMenuProject(null);
+          }, onSetLeft: () => {
+            const target = menuProject;
+            setProjects((list) =>
+              list.map((item) => (item.id === target.id ? { ...item, status: 'left' } : item))
+            );
             setMenuProject(null);
           }, onEdit: () => {
             const target = menuProject;
@@ -1727,7 +1755,7 @@ export default function App() {
         _jsx(ExportSheet, { projects: projects, records: records, defaultProjectId: activeProject.id, defaultMonth: monthKey, onExport: runExport, onExportData: exportData, onImport: () => importRef.current && importRef.current.click(), onExportImage: runImageExport, onClose: () => setExporting(false),} )
       )
       , detailProject && (
-        _jsx(ProjectDetailSheet, { project: detailProject, records: records, payments: payments, onPaymentsChange: setPayments, active: detailProject.id === inServiceId, onEdit: () => {
+        _jsx(ProjectDetailSheet, { project: detailProject, records: records, payments: payments, onPaymentsChange: setPayments, active: inServiceIds.includes(detailProject.id), onEdit: () => {
             const target = detailProject;
             setDetailProject(null);
             setEditingProject({ project: target });
@@ -2993,7 +3021,7 @@ function ExportSheet({
   );
 }
 
-function ProjectMenu({ project, canDelete, active, onSetActive, onEdit, onDelete, onClose }) {
+function ProjectMenu({ project, canDelete, active, onSetActive, onSetLeft, onEdit, onDelete, onClose }) {
   const [shown, setShown] = useState(false);
   const drag = useSheetDrag(onClose);
 
@@ -3010,7 +3038,10 @@ function ProjectMenu({ project, canDelete, active, onSetActive, onEdit, onDelete
           project.name || '未命名项目'
         })
         , _jsxs('div', { className: "group", children: [
-          !active && _jsx('button', { type: "button", className: "action-row", onClick: onSetActive, children: "设为当前项目"
+          !active && _jsx('button', { type: "button", className: "action-row", onClick: onSetActive, children: "设为在职"
+
+          })
+          , active && _jsx('button', { type: "button", className: "action-row", onClick: onSetLeft, children: "设为离职"
 
           })
           , _jsx('button', { type: "button", className: "action-row", onClick: onEdit, children: "编辑项目"
