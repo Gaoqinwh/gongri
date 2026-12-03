@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-214039';
-import { buildStatementImage } from './wage-image.js?v=20261203-214039';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-215401';
+import { buildStatementImage } from './wage-image.js?v=20261203-215401';
 
-const APP_VERSION = '2.20.8';
+const APP_VERSION = '2.21.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -3318,7 +3318,9 @@ function LedgerSheet({ projects, records, payments, onClose }) {
           , _jsx('strong', { children: "全部记录"
 
           })
-          , _jsx('span', { className: "link ghost" ,} )
+          , _jsx('span', { className: "link ghost ledger-close-placeholder"  , 'aria-hidden': "true", children: "关闭"
+
+          })
         ]})
         , _jsxs('label', { className: "ledger-search", children: [
           _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
@@ -3360,23 +3362,33 @@ function LedgerSheet({ projects, records, payments, onClose }) {
                   })
                 ]})
                 , _jsxs('span', { className: "ledger-money", children: [
-                  row.wage > 0 && _jsx('b', { children: yuan(row.wage)})
+                  _jsx('b', { className: row.wage > 0 ? '' : 'zero', children: yuan(row.wage)})
                   , row.pay > 0 && _jsx('i', { children: `−${yuan(row.pay)}`})
                 ]})
               ]})
               , openKey === row.key && (
                 _jsxs('div', { className: "ledger-detail", children: [
                   row.record && (
-                    _jsxs('div', { className: "ledger-detail-row", children: [
-                      _jsx('span', { children: "正常上班"
-
-                      })
-                      , _jsx('b', { children: 
+                    _jsxs('div', {
+                      className: `ledger-detail-row${row.record.status === 'work' ? '' : ' rest'}`,
+ children: [
+                      _jsx('span', { children: 
                         row.record.status === 'leave'
                           ? '离场'
                           : row.record.status === 'rest'
-                            ? '休息（0 个工日）'
-                            : `${recordHalf(row.record) === 'am' ? '上午半天' : recordHalf(row.record) === 'pm' ? '下午半天' : '整天'}（${trim(Number(row.record.days) || 0)} 个工日）`
+                            ? '休息'
+                            : '上班'
+                      })
+                      , _jsx('b', { children: 
+                        row.record.status === 'work'
+                          ? `${trim(Number(row.record.days) || 0)} 个工日${
+                              recordHalf(row.record) === 'am'
+                                ? '（上午）'
+                                : recordHalf(row.record) === 'pm'
+                                  ? '（下午）'
+                                  : ''
+                            }`
+                          : '—'
                       })
                     ]})
                   )
