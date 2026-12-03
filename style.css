@@ -2334,7 +2334,7 @@ button.detail-list-row:active {
 }
 .ledger-row {
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) auto;
+  grid-template-columns: 96px minmax(0, 1fr) 96px;
   align-items: center;
   gap: 10px;
   padding: 9px 2px;
@@ -2392,6 +2392,8 @@ button.detail-list-row:active {
   flex-direction: column;
   align-items: flex-end;
   gap: 1px;
+  width: 96px;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .ledger-money b { font-size: 13.5px; font-weight: 700; }
