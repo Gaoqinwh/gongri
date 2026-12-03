@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-211216';
-import { buildStatementImage } from './wage-image.js?v=20261203-211216';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-212223';
+import { buildStatementImage } from './wage-image.js?v=20261203-212223';
 
-const APP_VERSION = '2.20.1';
+const APP_VERSION = '2.20.2';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1137,6 +1137,7 @@ export default function App() {
           .filter((record) => record.projectId === project.id)
           .filter((record) => inRange(record.date, start, end))
           .sort((a, b) => (a.date < b.date ? -1 : 1));
+        const allOwn = records.filter((record) => record.projectId === project.id);
         own.forEach((record) => {
           const hours = overtimeHours(record.overtime);
           const paidList = paymentsOnDate(payments, project.id, record.date);
@@ -1157,7 +1158,7 @@ export default function App() {
         });
         // 只有支账、没有出勤的日子也单独来一行，不然金额会漏
         pickPayments(payments, project.id, start, end).forEach((item) => {
-          const hasRecord = own.some((record) => record.date === item.date);
+          const hasRecord = allOwn.some((record) => record.date === item.date);
           if (hasRecord) return;
           const row = [
             item.date,
@@ -1480,8 +1481,18 @@ export default function App() {
   const lunarRange = lunarYearRange();
   // 有面板打开时锁住底页滚动，手势只作用在面板里。
   const sheetOpen = Boolean(
-    editing || menuProject || editingProject || exporting || aboutOpen || detailProject || batch
+    editing || menuProject || editingProject || exporting || aboutOpen || detailProject || batch || ledgerOpen
   );
+
+  // 面板开着时锁住底层页面滚动，手指滑动只作用在面板里
+  useEffect(() => {
+    if (!sheetOpen) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [sheetOpen]);
 
   useEffect(() => {
     let snapshot = null;
@@ -2328,9 +2339,10 @@ function Editor({ record, records, payments, daily, otHourly, onSave, onDelete, 
   }, []);
 
   /// 新建时提示：这个月在这天之前，还有哪几天没记。
+  const safeDate = typeof date === 'string' && date ? date : todayISO();
   const missingDays = useMemo(() => {
-    if (!isNew || !date) return [];
-    const [year, month, day] = date.split('-').map(Number);
+    if (!isNew) return [];
+    const [year, month, day] = safeDate.split('-').map(Number);
     if (!year || !month || !day) return [];
     const prefix = `${year}-${pad(month)}-`;
     const taken = new Set(
@@ -2346,7 +2358,7 @@ function Editor({ record, records, payments, daily, otHourly, onSave, onDelete, 
       if (key < today && !taken.has(key)) list.push(key);
     }
     return list;
-  }, [date, records, record.projectId, isNew]);
+  }, [safeDate, records, record.projectId, isNew]);
 
   const isPayment = Boolean(note);
   const paid = Math.max(0, Number(paidText) || 0);
@@ -3273,7 +3285,7 @@ function LedgerSheet({ projects, records, payments, onClose }) {
   const filtered = text
     ? rows.filter((row) => `${row.date} ${row.project} ${row.title} ${row.detail}`.includes(text))
     : rows;
-  const shownRows = filtered.slice(0, 200);
+  const shownRows = filtered;
   const totalWage = round2(filtered.reduce((sum, row) => sum + row.wage, 0));
   const totalPaid = round2(filtered.reduce((sum, row) => sum + row.pay, 0));
 
@@ -3288,9 +3300,7 @@ function LedgerSheet({ projects, records, payments, onClose }) {
           , _jsx('strong', { children: "全部记录"
 
           })
-          , _jsx('span', { className: "link ghost" , children: 
-            filtered.length
-          })
+          , _jsx('span', { className: "link ghost" ,} )
         ]})
         , _jsxs('label', { className: "ledger-search", children: [
           _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
@@ -3331,11 +3341,7 @@ function LedgerSheet({ projects, records, payments, onClose }) {
               text ? '没有匹配的记录' : '还没有记录'
             })
           )
-          , filtered.length > shownRows.length && (
-            _jsx('p', { className: "ledger-empty", children: 
-              `只显示最近 200 条，还有 ${filtered.length - shownRows.length} 条，用搜索缩小范围`
-            })
-          )
+
         ]})
       ]})
     })
