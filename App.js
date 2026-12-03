@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-225242';
-import { buildStatementImage } from './wage-image.js?v=20261203-225242';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-225348';
+import { buildStatementImage } from './wage-image.js?v=20261203-225348';
 
-const APP_VERSION = '2.24.0';
+const APP_VERSION = '2.24.1';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1224,7 +1224,10 @@ export default function App() {
       const who =
         sections.length === 1 ? safeFileName(sections[0].name) : `${sections.length}个项目`;
       const result = await saveFile(blob, `记工_${who}_${safeFileName(label)}.png`, 'image/png');
-      if (result === 'cancelled') return false;
+      if (result === 'cancelled') {
+        showToast('已取消导出');
+        return false;
+      }
       showToast('已导出图片');
       return true;
     } catch (e11) {
@@ -1495,7 +1498,10 @@ export default function App() {
 
     saveDocx(blob, filename)
       .then((result) => {
-        if (result === 'cancelled') return;
+        if (result === 'cancelled') {
+          showToast('已取消导出');
+          return;
+        }
         showToast('已导出 Word 文档');
         setExporting(false);
       })
