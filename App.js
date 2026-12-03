@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-175919';
-import { buildStatementImage } from './wage-image.js?v=20261203-175919';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-180924';
+import { buildStatementImage } from './wage-image.js?v=20261203-180924';
 
-const APP_VERSION = '2.14.5';
+const APP_VERSION = '2.14.6';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -2961,19 +2961,17 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
 
   const row = (label, value, sub) => (
     _jsxs('div', { className: "detail-row", children: [
-      _jsx('span', { className: "detail-row-label", children: 
+      _jsxs('span', { className: "detail-row-label", children: [
         label
-      })
-      , _jsxs('span', { className: "detail-row-amount", children: [
-        _jsx('b', { children: 
-          value
-        })
         , sub && (
           _jsx('em', { className: "detail-row-sub", children: 
             sub
           })
         )
       ]})
+      , _jsx('b', { className: "detail-row-amount", children: 
+        value
+      })
     ]}, label)
   );
 
@@ -3007,27 +3005,24 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
             `总工资 ${yuan(allWage)}　·　支账 ${yuan(allPaid)}`
           })
         ]})
-        , _jsx('div', { className: "detail-rows", children: 
-          _jsxs('section', { className: "detail-section", children: [
-            _jsx('p', { className: "detail-section-title", children: "工时与单价"
+        , _jsxs('section', { className: "detail-card", children: [
+          _jsx('p', { className: "detail-section-title", children: "工时与单价"
 
-            })
-            , row(
-              '累计工日',
-              `${trim(allDays)} 个`,
-              rates.daily > 0 ? `（日薪 ${yuan(rates.daily)} · 时薪 ${yuan(rates.hourly)}）` : '（未设日薪）'
-            )
-            , row(
-              '加班',
-              `${trim(allHours)} 小时`,
-              rates.daily > 0 ? `（加班时薪 ${yuan(rates.otHourly)}）` : ''
-            )
-          ]})
-
-        })
+          })
+          , row(
+            '工日',
+            `${trim(allDays)} 个`,
+            rates.daily > 0 ? `日薪 ${yuan(rates.daily)}` : '未设日薪'
+          )
+          , row(
+            '加班',
+            `${trim(allHours)} 小时`,
+            rates.daily > 0 ? `加班时薪 ${yuan(rates.otHourly)}` : ''
+          )
+        ]})
         , payList.length > 0 && (
-          _jsxs('div', { className: "detail-list", children: [
-            _jsx('div', { className: "detail-list-head", children: 
+          _jsxs('section', { className: "detail-card", children: [
+            _jsx('p', { className: "detail-section-title", children: 
               `支账明细 · 共 ${payList.length} 笔`
             })
             , payList.map((item) => (
