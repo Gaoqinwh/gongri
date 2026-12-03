@@ -1842,16 +1842,20 @@ select:focus-visible {
   margin-top: 2px;
 }
 .detail-section {
-  margin-top: 16px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
 }
 .detail-section:first-child {
-  margin-top: 6px;
+  margin-top: 8px;
+  padding-top: 0;
+  border-top: 0;
 }
 .detail-section-title {
-  margin: 0 2px 6px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  margin: 0 2px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
   color: var(--muted);
 }
 .detail-row {
@@ -1876,25 +1880,33 @@ select:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 .detail-total {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
   margin-top: 18px;
-  padding: 16px 16px;
+  padding: 14px 16px 13px;
   border-radius: 18px;
   background: linear-gradient(180deg, rgba(46, 107, 79, 0.1), rgba(46, 107, 79, 0.05));
   border: 1px solid rgba(46, 107, 79, 0.1);
 }
-.detail-total span {
+.detail-total-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.detail-total-main span {
   font-size: 14px;
   color: var(--ink-soft);
 }
-.detail-total b {
+.detail-total-main b {
   color: var(--accent);
   font-size: 26px;
   font-weight: 800;
   letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.detail-total-sub {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 @media (prefers-color-scheme: dark) {
@@ -2147,21 +2159,23 @@ button.month-name:active { background: var(--fill); }
 
 /* 项目详情：支账明细 */
 .detail-list {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid rgba(24, 50, 38, 0.08);
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--hairline);
 }
 .detail-list-head {
-  font-size: 12px;
+  margin: 0 2px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
   color: var(--muted);
-  margin-bottom: 6px;
 }
 .detail-list-row {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  padding: 5px 0;
-  font-size: 13.5px;
+  padding: 7px 0;
+  font-size: 13px;
 }
 .detail-list-date {
   flex: none;
