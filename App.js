@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-220226';
-import { buildStatementImage } from './wage-image.js?v=20261203-220226';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-220858';
+import { buildStatementImage } from './wage-image.js?v=20261203-220858';
 
-const APP_VERSION = '2.21.2';
+const APP_VERSION = '2.22.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -739,7 +739,14 @@ export default function App() {
         id: payment.id || `pay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
         createdAt: todayISO(),
       };
-      setPayments((list) => [...list.filter((item) => item.id !== entry.id), entry]);
+      setPayments((list) => [
+        ...list.filter(
+          (item) =>
+            item.id !== entry.id &&
+            !(item.projectId === entry.projectId && item.date === entry.date && item.kind === entry.kind)
+        ),
+        entry,
+      ]);
     }
     const [y, m] = record.date.split('-').map(Number);
     setCursor({ y, m: m - 1 });
@@ -748,14 +755,32 @@ export default function App() {
 
   const remove = (id) => {
     const target = records.find((item) => item.id === id);
-    setRecords((list) => list.filter((item) => item.id !== id));
-    setEditing(null);
-    if (target) {
-      showToast('已删除这条记录', () => {
-        setRecords((list) => [...list, target]);
-        hideToast();
-      }, '撤销');
+    if (!target) return;
+    const dayPayments = paymentsOnDate(payments, target.projectId, target.date);
+    if (dayPayments.length > 0) {
+      const total = sumPayments(dayPayments);
+      if (!confirm(`这天还有 ${dayPayments.length} 笔支账（${yuan(total)}），一起删掉吗？`)) {
+        return;
+      }
     }
+    const snapshotPayments = dayPayments;
+    setRecords((list) => list.filter((item) => item.id !== id));
+    if (dayPayments.length > 0) {
+      const ids = new Set(dayPayments.map((item) => item.id));
+      setPayments((list) => list.filter((item) => !ids.has(item.id)));
+    }
+    setEditing(null);
+    showToast(
+      '已删除这条记录',
+      () => {
+        setRecords((list) => [...list, target]);
+        if (snapshotPayments.length > 0) {
+          setPayments((list) => [...list, ...snapshotPayments]);
+        }
+        hideToast();
+      },
+      '撤销'
+    );
   };
 
   const undoImport = () => {
@@ -3234,6 +3259,106 @@ function ExportSheet({
   );
 }
 
+/// 编辑 / 删除一笔支账。
+function PaymentSheet({ payment, onSave, onDelete, onClose }) {
+  const [shown, setShown] = useState(false);
+  const drag = useSheetDrag(onClose);
+  const [kind, setKind] = useState(payment.kind || 'living');
+  const [date, setDate] = useState(payment.date || todayISO());
+  const [amount, setAmount] = useState(
+    Number(payment.amount) > 0 ? String(payment.amount) : ''
+  );
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const value = Math.max(0, Number(amount) || 0);
+  const valid = Boolean(date) && Boolean(kind) && value > 0;
+
+  return (
+    _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
+      _jsxs('form', {
+        className: "sheet",
+        onClick: (event) => event.stopPropagation(),
+        ...drag.handlers,
+        style: drag.style,
+        onSubmit: (event) => {
+          event.preventDefault();
+          if (!valid) return;
+          onSave({ ...payment, kind, date, amount: round2(value) });
+        },
+ children: [
+        _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
+        , _jsxs('header', { className: "sheet-bar", children: [
+          _jsx('button', { type: "button", className: "link", onClick: onClose, children: "取消"
+
+          })
+          , _jsx('strong', { children: "支账"
+
+          })
+          , _jsx('button', { type: "submit", className: "link strong" , disabled: !valid, children: "保存"
+
+          })
+        ]})
+        , _jsxs('div', { className: "group", children: [
+          _jsxs('div', { className: "field choices-field" , children: [
+            _jsx('span', { className: "field-label", children: "类型"
+
+            })
+            , _jsx('span', { className: "choices", children: 
+              Object.keys(KIND_LABELS).map((key) => (
+                _jsx('button', {
+                  type: "button",
+
+                  className: kind === key ? 'on' : '',
+                  'aria-pressed': kind === key,
+                  onClick: () => setKind(key),
+ children: 
+                  KIND_LABELS[key]
+                }, key)
+              ))
+            })
+          ]})
+          , _jsxs('label', { className: "field", children: [
+            _jsx('span', { className: "field-label", children: "日期"
+
+            })
+            , _jsx('input', {
+              type: "date",
+              value: date,
+              max: todayISO(),
+              onChange: (event) => setDate(event.target.value),
+              required: true,}
+            )
+          ]})
+          , _jsxs('label', { className: "field", children: [
+            _jsx('span', { className: "field-label", children: "金额"
+
+            })
+            , _jsx('input', {
+              type: "number",
+              inputMode: "decimal",
+              min: "0",
+              step: "0.01",
+              value: amount,
+              onChange: (event) => setAmount(event.target.value),
+              placeholder: "0",}
+            )
+            , _jsx('span', { className: "unit", children: "元"
+
+            })
+          ]})
+        ]})
+        , _jsx('button', { type: "button", className: "remove", onClick: onDelete, children: "删除这笔"
+
+        })
+      ]})
+    })
+  );
+}
+
 /// 全部记录：出勤 + 支账合并成一条流水，带搜索。
 function LedgerSheet({ projects, records, payments, onClose }) {
   const [shown, setShown] = useState(false);
@@ -3676,6 +3801,14 @@ function AboutSheet({ onClose }) {
         , _jsx('p', { className: "about-note", children: "数据只存在这台手机上，换手机前记得先「导出备份」。"
 
         })
+        , payEdit && (
+          _jsx(PaymentSheet, {
+            payment: payEdit,
+            onSave: savePayment,
+            onDelete: () => removePayment(payEdit),
+            onClose: () => setPayEdit(null),}
+          )
+        )
         , _jsx('div', { className: "detail-actions", children: 
           _jsx('button', { type: "button", className: "detail-btn", onClick: onClose, children: "知道了"
 
@@ -3720,10 +3853,22 @@ function ProjectDetailSheet({
     .filter((item) => item.projectId === project.id && Number(item.amount) > 0)
     .sort((a, b) => (a.date < b.date ? 1 : -1));
 
+  const [payEdit, setPayEdit] = useState(null);
+
+  const savePayment = (next) => {
+    if (!onPaymentsChange) return;
+    onPaymentsChange((list) => [
+      ...list.filter((entry) => entry.id !== next.id),
+      { ...next, id: next.id || `pay-${Date.now().toString(36)}` },
+    ]);
+    setPayEdit(null);
+  };
+
   const removePayment = (item) => {
     if (!onPaymentsChange) return;
     if (!confirm(`删除这笔 ${kindLabel(item.kind) || '支账'} ${yuan(Number(item.amount) || 0)}？`)) return;
     onPaymentsChange((list) => list.filter((entry) => entry.id !== item.id));
+    setPayEdit(null);
   };
 
   const row = (label, value, sub) => (
@@ -3797,7 +3942,7 @@ function ProjectDetailSheet({
                 type: "button",
                 className: "detail-list-row",
 
-                onClick: () => removePayment(item),
+                onClick: () => setPayEdit(item),
  children: [
                 _jsx('span', { className: "detail-list-date", children: 
                   item.date
