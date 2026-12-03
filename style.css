@@ -2218,3 +2218,20 @@ button.month-name:active { background: var(--fill); }
   text-align: left;
   font-variant-numeric: tabular-nums;
 }
+
+/* 本地保存失败提示：不能只吞掉错误 */
+.storage-alert {
+  position: fixed;
+  left: 50%;
+  top: calc(10px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  z-index: 45;
+  max-width: calc(100% - 32px);
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: rgba(179, 38, 30, 0.92);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: 0 10px 24px -12px rgba(120, 20, 16, 0.6);
+}
