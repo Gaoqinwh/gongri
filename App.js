@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-174854';
-import { buildStatementImage } from './wage-image.js?v=20261203-174854';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-175919';
+import { buildStatementImage } from './wage-image.js?v=20261203-175919';
 
-const APP_VERSION = '2.14.4';
+const APP_VERSION = '2.14.5';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -3012,14 +3012,15 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
             _jsx('p', { className: "detail-section-title", children: "工时与单价"
 
             })
-            , row('累计工日', `${trim(allDays)} 个`)
-            , row('加班', `${trim(allHours)} 小时`)
             , row(
-              '日薪',
-              rates.daily > 0 ? yuan(rates.daily) : '未设置',
-              rates.daily > 0
-                ? `（时薪 ${yuan(rates.hourly)} · 加班时薪 ${yuan(rates.otHourly)}）`
-                : ''
+              '累计工日',
+              `${trim(allDays)} 个`,
+              rates.daily > 0 ? `（日薪 ${yuan(rates.daily)} · 时薪 ${yuan(rates.hourly)}）` : '（未设日薪）'
+            )
+            , row(
+              '加班',
+              `${trim(allHours)} 小时`,
+              rates.daily > 0 ? `（加班时薪 ${yuan(rates.otHourly)}）` : ''
             )
           ]})
 
