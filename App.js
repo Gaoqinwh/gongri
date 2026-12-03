@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-213644';
-import { buildStatementImage } from './wage-image.js?v=20261203-213644';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-213929';
+import { buildStatementImage } from './wage-image.js?v=20261203-213929';
 
-const APP_VERSION = '2.20.6';
+const APP_VERSION = '2.20.7';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1287,15 +1287,15 @@ export default function App() {
       );
       const pickedPayments = pickPayments(payments, project.id, start, end);
       const paid = sumPayments(pickedPayments);
+
+      const own = records.filter((record) => record.projectId === project.id);
       // 期初 = 这段时间之前的累计工资 − 累计支账
       const beforeWage = round2(
         own
           .filter((record) => record.date < start)
-          .reduce((sum, record) => sum + recordWage(record, rates.daily, rates.otHourly), 0)
+          .reduce((sum, record) => sum + recordWage(record, projectRate.daily, projectRate.otHourly), 0)
       );
       const beforePaid = sumPayments(pickPayments(payments, project.id, undefined, dayShift(start, -1)));
-
-      const own = records.filter((record) => record.projectId === project.id);
       const allWage = own.reduce(
         (sum, record) => sum + recordWage(record, projectRate.daily, projectRate.otHourly),
         0
