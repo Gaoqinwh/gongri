@@ -132,8 +132,9 @@ function rowsTable(rows, fields = {}, groups = null) {
     { key: 'status', label: '状态', width: 1650, align: 'center' },
     { key: 'days', label: '工日', width: 1150, align: 'center' },
     { key: 'overtime', label: '加班', width: 2100, align: 'center' },
-    { key: 'wage', label: '工资', width: 1900, align: 'right' },
-    { key: 'note', label: '备注', width: 2000, align: 'left' },
+    { key: 'wage', label: '工资', width: 1800, align: 'right' },
+    { key: 'paid', label: '支账', width: 1600, align: 'right' },
+    { key: 'note', label: '备注', width: 1800, align: 'left' },
   ];
   const cols = all.filter((col) => col.key === 'date' || col.key === 'status' || show[col.key]);
   const totalBase = cols.reduce((sum, col) => sum + col.width, 0);
@@ -204,17 +205,20 @@ function rowsTable(rows, fields = {}, groups = null) {
           width
         );
       }
-      // 备注列：备注文字 + 生活费金额都放这一格（关掉「支账」就不带金额）
+      if (col.key === 'paid') {
+        return cell(
+          paragraph(run(item.paid || '—', {
+            size: 17,
+            bold: Boolean(item.paid),
+            color: item.paid ? PAY : 'A8A8A8',
+          }), { align: 'right' }),
+          width
+        );
+      }
+      // 备注列只放备注文字，金额在单独的「支账」列里
       const parts = [];
       if (item.note && item.note !== '无') {
-        parts.push(run(item.note, { size: 17, color: isPayment ? PAY : MUTED }));
-      }
-      if (item.paid && show.paid) {
-        parts.push(run(`${item.note && item.note !== '无' ? ' ' : ''}${item.paid}`, {
-          size: 17,
-          bold: true,
-          color: PAY,
-        }));
+        parts.push(run(item.note, { size: 17, color: MUTED }));
       }
       return cell(
         paragraph(parts.length ? parts : run('—', { size: 17, color: 'A8A8A8' }), {
@@ -269,7 +273,7 @@ function rowsTable(rows, fields = {}, groups = null) {
       paragraph(
         run(
           fields.wage !== false || fields.paid !== false
-            ? '工资 = 工日 × 日薪 + 加班小时 × 加班时薪　·　工资余额 = 项目累计工资 − 项目累计支账　·　支账即生活费。'
+            ? '工资 = 工日 × 日薪 + 加班小时 × 加班时薪　·　余额 = 项目累计工资 − 项目累计支账　·　支账含生活费 / 借支 / 罚款扣款 / 结清工资。'
             : '工日按 0.5 / 1 天记，加班按小时记，只统计工时。',
           { size: 15, color: MUTED }
         ),
