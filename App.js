@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261202-100151';
-import { buildStatementImage } from './wage-image.js?v=20261202-100151';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-153658';
+import { buildStatementImage } from './wage-image.js?v=20261203-153658';
 
-const APP_VERSION = '2.12.8';
+const APP_VERSION = '2.12.9';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -556,31 +556,11 @@ export default function App() {
   const totalPaid = monthRecords.reduce((sum, record) => sum + (Number(record.paid) || 0), 0);
   const monthBalance = round2(totalWage - totalPaid);
 
-  /// 有记录的月份，翻页时跳过其余空月份；但当月及以后可以逐月往前走，方便开新的一月。
-  const monthKeys = useMemo(() => {
-    const set = new Set(activeRecords.map((record) => record.date.slice(0, 7)));
-    return [...set].sort();
-  }, [activeRecords]);
-
   const viewingMonth = `${cursor.y}-${pad(cursor.m + 1)}`;
   const todayMonth = monthOf(now);
-  const stepPrev = shiftMonthKey(viewingMonth, -1);
-  const stepNext = shiftMonthKey(viewingMonth, 1);
-
-  const prevCandidates = monthKeys.filter((key) => key < viewingMonth);
-  const nextCandidates = [...new Set([...monthKeys, todayMonth])]
-    .filter((key) => key > viewingMonth)
-    .sort();
-
-  const targetPrev = stepPrev >= todayMonth ? stepPrev : prevCandidates[prevCandidates.length - 1];
-  const targetNext = stepNext >= todayMonth ? stepNext : nextCandidates[0];
-  const hasPrevMonth = Boolean(targetPrev);
-  const hasNextMonth = Boolean(targetNext);
-
+  // 上/下个月：就在相邻月份之间走，没记录的月份也能点进去看
   const shift = (delta) => {
-    const target = delta < 0 ? targetPrev : targetNext;
-    if (!target) return;
-    const [year, month] = target.split('-').map(Number);
+    const [year, month] = shiftMonthKey(viewingMonth, delta).split('-').map(Number);
     setCursor({ y: year, m: month - 1 });
   };
 
@@ -1171,7 +1151,7 @@ export default function App() {
         tab === 'work' ? (
         _jsxs(_Fragment, { children: [
           _jsxs('div', { className: "month-nav", children: [
-            _jsx('button', { className: "month-arrow", 'aria-label': "上个月", onClick: () => shift(-1), disabled: !hasPrevMonth, children: 
+            _jsx('button', { type: "button", className: "month-arrow", 'aria-label': "上个月", onClick: () => shift(-1), children: 
               _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
                 _jsx('path', { d: "M14.5 5.5 8 12l6.5 6.5"    , fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round",} )
               })
@@ -1184,7 +1164,7 @@ export default function App() {
 
               ]})
             })
-            , _jsx('button', { className: "month-arrow", 'aria-label': "下个月", onClick: () => shift(1), disabled: !hasNextMonth, children: 
+            , _jsx('button', { type: "button", className: "month-arrow", 'aria-label': "下个月", onClick: () => shift(1), children: 
               _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
                 _jsx('path', { d: "M9.5 5.5 16 12l-6.5 6.5"    , fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round",} )
               })
