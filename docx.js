@@ -121,7 +121,7 @@ const TABLE_WIDTH = 8600;
 
 /// 一天的明细表：日期 / 状态 / 工日 / 加班 / 工资 / 备注。
 /// 加班时间段写进「加班」格，备注（含生活费金额）写进「备注」格，不再单独占一行。
-function rowsTable(rows, fields = {}, groups = null, projectName = '') {
+function rowsTable(rows, fields = {}, groups = null, projectName = '', rate = null) {
   const show = {
     days: fields.days !== false,
     overtime: fields.overtime !== false,
@@ -267,24 +267,19 @@ function rowsTable(rows, fields = {}, groups = null, projectName = '') {
       ),
     ]);
 
-  const subtotalRow = (group, size, pad) => {
+  // 合计行放在表格外面，表格下空一行
+  const subtotalLine = (group, rate) => {
     const raw = group.summary.raw || {};
     const bits = [];
-    if (show.days && raw.days) bits.push(`${group.summary.days} 个工日`);
+    if (show.days) bits.push(`工日 ${group.summary.days}`);
+    if (rate && rate.daily) bits.push(`日薪 ${rate.daily}`);
     if (show.overtime && raw.hours) bits.push(`加班 ${group.summary.hours} 小时`);
     if (show.wage) bits.push(`工资 ${group.summary.wage}`);
-    if (show.paid && raw.paid) bits.push(`支账 ${group.summary.paid}`);
-    return row([
-      cell(
-        paragraph(run(`本月合计：${bits.join('  ·  ')}`, { size, bold: true, color: INK }), {
-          align: 'center',
-          before: pad,
-          after: pad,
-        }),
-        TABLE_WIDTH,
-        { span, fill: 'F7FAF8' }
-      ),
-    ]);
+    if (show.paid) bits.push(`支账 ${group.summary.paid}`);
+    return paragraph(
+      [run('本月合计：', { size: 19, bold: true, color: '1F3A2D' }), run(bits.join('　·　'), { size: 19, color: INK })],
+      { align: 'left', before: 260, after: 120 }
+    );
   };
 
   // 项目名带括号的，主名一行、括号说明一行，都居中
@@ -309,7 +304,6 @@ function rowsTable(rows, fields = {}, groups = null, projectName = '') {
       const cellPad = [70, 44, 26, 12, 6][level];
       const body = [];
       group.rows.forEach((item) => emitRow(item, size, pad, body));
-      body.push(subtotalRow(group, size, pad));
       const nameInfo = splitName(projectName);
       const titleParts = [];
       if (nameInfo.main) {
@@ -317,6 +311,7 @@ function rowsTable(rows, fields = {}, groups = null, projectName = '') {
         titleParts.push(
           paragraph(run(nameInfo.main, { bold: true, size: 44, color: '1F3A2D' }), {
             style: 'GongriTitle',
+            align: 'center',
             keepNext: true,
           })
         );
@@ -324,16 +319,17 @@ function rowsTable(rows, fields = {}, groups = null, projectName = '') {
           titleParts.push(
             paragraph(run(nameInfo.sub, { size: 28, color: MUTED }), {
               style: 'GongriSub',
+              align: 'center',
               keepNext: true,
             })
           );
         }
       }
       titleParts.push(
-        paragraph(run(group.label, { bold: true, size: 32, color: '1F3A2D' }), {
-          align: 'center',
+        paragraph(run(group.label, { bold: true, size: 26, color: '1F3A2D' }), {
+          align: 'left',
           before: 20,
-          after: 100,
+          after: 80,
           keepNext: true,
         })
       );
@@ -348,7 +344,8 @@ function rowsTable(rows, fields = {}, groups = null, projectName = '') {
               ...(index === groups.length - 1 ? [footNote(size, pad)] : []),
             ],
             cellPad
-          )
+          ) +
+          subtotalLine(group, rate)
       );
     });
     return chunks.join(pageBreak());
@@ -540,7 +537,13 @@ function documentXml(data) {
     if (index > 0) parts.push(pageBreak());
     if (multi) parts.push(sectionHead(section));
     parts.push(
-      rowsTable(section.rows, data.fields, section.months || null, section.project || '')
+      rowsTable(
+        section.rows,
+        data.fields,
+        section.months || null,
+        section.project || '',
+        section.rate || null
+      )
     );
     parts.push(divider());
     parts.push(summaryXml(section, periodWord, data.fields));
