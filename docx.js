@@ -88,7 +88,7 @@ function row(cells, options = {}) {
   );
 }
 
-function table(widths, rows) {
+function table(widths, rows, cellMargin = 70) {
   const total = widths.reduce((sum, width) => sum + width, 0);
   const borders =
     `<w:top w:val="single" w:sz="4" w:space="0" w:color="${LINE}"/>` +
@@ -105,8 +105,8 @@ function table(widths, rows) {
     `<w:tblBorders>${borders}</w:tblBorders>` +
     '<w:tblLayout w:type="fixed"/>' +
     '<w:tblCellMar>' +
-    '<w:top w:w="70" w:type="dxa"/><w:left w:w="100" w:type="dxa"/>' +
-    '<w:bottom w:w="70" w:type="dxa"/><w:right w:w="100" w:type="dxa"/>' +
+    `<w:top w:w="${cellMargin}" w:type="dxa"/><w:left w:w="100" w:type="dxa"/>` +
+    `<w:bottom w:w="${cellMargin}" w:type="dxa"/><w:right w:w="100" w:type="dxa"/>` +
     '</w:tblCellMar>' +
     '</w:tblPr>' +
     `<w:tblGrid>${widths.map((width) => `<w:gridCol w:w="${width}"/>`).join('')}</w:tblGrid>` +
@@ -300,13 +300,15 @@ function rowsTable(rows, fields = {}, groups = null, projectName = '') {
     const chunks = [];
     groups.forEach((group, index) => {
       const count = group.rows.length;
-      const level = count > 34 ? 2 : count > 22 ? 1 : 0;
-      const size = level === 2 ? 14 : level === 1 ? 16 : 18;
-      const pad = level === 2 ? 6 : level === 1 ? 16 : 36;
+      // 一页正文约 720pt；按行数把字号和留白一路压小，保证一个月落在一页里
+      const level = count <= 20 ? 0 : count <= 26 ? 1 : count <= 32 ? 2 : count <= 40 ? 3 : 4;
+      const size = [18, 16, 14, 12, 11][level];
+      const pad = [36, 20, 10, 2, 0][level];
+      const cellPad = [70, 44, 26, 12, 6][level];
       const body = [];
       group.rows.forEach((item) => emitRow(item, size, pad, body));
       body.push(subtotalRow(group, size, pad));
-      const titleSize = level === 2 ? 22 : level === 1 ? 24 : 28;
+      const titleSize = [28, 26, 24, 22, 20][level];
       const nameInfo = splitName(projectName);
       const titleParts = [];
       if (nameInfo.main) {
@@ -338,11 +340,15 @@ function rowsTable(rows, fields = {}, groups = null, projectName = '') {
       const title = titleParts.join('');
       chunks.push(
         title +
-          table(widths, [
-            headRow(size, pad),
-            ...body,
-            ...(index === groups.length - 1 ? [footNote(size, pad)] : []),
-          ])
+          table(
+            widths,
+            [
+              headRow(size, pad),
+              ...body,
+              ...(index === groups.length - 1 ? [footNote(size, pad)] : []),
+            ],
+            cellPad
+          )
       );
     });
     return chunks.join(pageBreak());
