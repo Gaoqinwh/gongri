@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-225109';
-import { buildStatementImage } from './wage-image.js?v=20261203-225109';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-225242';
+import { buildStatementImage } from './wage-image.js?v=20261203-225242';
 
-const APP_VERSION = '2.23.5';
+const APP_VERSION = '2.24.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1228,7 +1228,7 @@ export default function App() {
       showToast('已导出图片');
       return true;
     } catch (e11) {
-      alert('图片生成失败，请再试一次。');
+      showToast('图片没生成出来，再试一次');
       return false;
     }
   };
