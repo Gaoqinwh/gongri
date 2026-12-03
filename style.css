@@ -2235,3 +2235,15 @@ button.month-name:active { background: var(--fill); }
   font-weight: 600;
   box-shadow: 0 10px 24px -12px rgba(120, 20, 16, 0.6);
 }
+
+/* 支账明细行可以点（删除） */
+button.detail-list-row {
+  width: 100%;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+button.detail-list-row:active {
+  opacity: 0.6;
+}
