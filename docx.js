@@ -154,13 +154,13 @@ function rowsTable(rows, fields = {}, groups = null) {
     { header: true }
   );
 
-  const body = [];
+  let body = [];
   const emitRow = (item) => {
     const isPayment = Boolean(item.paid);
     const cells = cols.map((col, index) => {
       const width = widths[index];
       if (col.key === 'date') {
-        return cell(paragraph(run(item.date, { size: 18 }), { align: 'left' }), width);
+        return cell(paragraph(run(item.date, { size: 18 }), { align: 'center' }), width);
       }
       if (col.key === 'status') {
         return cell(
@@ -201,7 +201,7 @@ function rowsTable(rows, fields = {}, groups = null) {
       }
       if (col.key === 'wage') {
         return cell(
-          paragraph(run(item.wage, { size: 18, bold: true }), { align: 'right' }),
+          paragraph(run(item.wage, { size: 18, bold: true }), { align: 'center' }),
           width
         );
       }
@@ -211,7 +211,7 @@ function rowsTable(rows, fields = {}, groups = null) {
             size: 17,
             bold: Boolean(item.paid),
             color: item.paid ? PAY : 'A8A8A8',
-          }), { align: 'right' }),
+          }), { align: 'center' }),
           width
         );
       }
@@ -222,7 +222,7 @@ function rowsTable(rows, fields = {}, groups = null) {
       }
       return cell(
         paragraph(parts.length ? parts : run('—', { size: 17, color: 'A8A8A8' }), {
-          align: 'left',
+          align: 'center',
         }),
         width
       );
@@ -230,13 +230,31 @@ function rowsTable(rows, fields = {}, groups = null) {
     body.push(row(cells));
   };
 
+  const tableNote = row([
+    cell(
+      paragraph(
+        run(
+          fields.wage !== false || fields.paid !== false
+            ? '余额 = 项目累计工资 − 项目累计支账　·　支账含生活费 / 借支 / 罚款扣款 / 结清工资。'
+            : '工日按 0.5 / 1 天记，加班按小时记，只统计工时。',
+          { size: 15, color: MUTED }
+        ),
+        { align: 'center' }
+      ),
+      TABLE_WIDTH,
+      { span, fill: 'FBFCFB' }
+    ),
+  ]);
+
   if (groups && groups.length > 0) {
-    groups.forEach((group) => {
+    const tables = [];
+    groups.forEach((group, groupIndex) => {
+      body = [];
       body.push(
         row([
           cell(
             paragraph(run(group.label, { bold: true, size: 20, color: GREEN }), {
-              align: 'left',
+              align: 'center',
               before: 120,
             }),
             TABLE_WIDTH,
@@ -256,33 +274,26 @@ function rowsTable(rows, fields = {}, groups = null) {
         row([
           cell(
             paragraph(run(`本月合计：${bits.join('  ·  ')}`, { size: 17, bold: true, color: INK }), {
-              align: 'right',
+              align: 'center',
             }),
             TABLE_WIDTH,
             { span, fill: 'F7FAF8' }
           ),
         ])
       );
+      tables.push(
+        table(widths, [
+          head,
+          ...body,
+          ...(groupIndex === groups.length - 1 ? [tableNote] : []),
+        ])
+      );
     });
+    // 每个月单独一张表，中间分页
+    return tables.join(pageBreak());
   } else {
     rows.forEach(emitRow);
   }
-
-  const tableNote = row([
-    cell(
-      paragraph(
-        run(
-          fields.wage !== false || fields.paid !== false
-            ? '工资 = 工日 × 日薪 + 加班小时 × 加班时薪　·　余额 = 项目累计工资 − 项目累计支账　·　支账含生活费 / 借支 / 罚款扣款 / 结清工资。'
-            : '工日按 0.5 / 1 天记，加班按小时记，只统计工时。',
-          { size: 15, color: MUTED }
-        ),
-        { align: 'left' }
-      ),
-      TABLE_WIDTH,
-      { span, fill: 'FBFCFB' }
-    ),
-  ]);
 
   return table(widths, [head, ...body, tableNote]);
 }
@@ -376,10 +387,8 @@ function summaryXml(section, periodWord, fields = {}) {
 
 /// 多个项目时每节开头的项目名和这段时间。
 function sectionHead(section) {
-  const rate = section.rate || {};
-  const rateText = rate.daily
-    ? `日薪 ${rate.daily} · 时薪 ${rate.hourly} · 加班时薪 ${rate.otHourly}`
-    : '';
+  // 单价不再打印在表头（老板只看明细和合计）
+  const rateText = '';
   return (
     paragraph(run(section.project, { bold: true, size: 30, color: '1F3A2D' }), {
       after: 40,
@@ -462,16 +471,7 @@ function documentXml(data) {
   // 单项目导出时，标题下面也标一下单价，老板核对时不用再问
   const onlySection = sections[0];
   const onlyRate = !multi && onlySection && onlySection.rate ? onlySection.rate : null;
-  const rateLine =
-    onlyRate && onlyRate.daily
-      ? paragraph(
-          run(
-            `日薪 ${onlyRate.daily}　·　时薪 ${onlyRate.hourly}　·　加班时薪 ${onlyRate.otHourly}`,
-            { size: 18, color: MUTED }
-          ),
-          { align: 'center', after: 180 }
-        )
-      : '';
+  const rateLine = '';
 
   const parts = [rateLine];
   sections.forEach((section, index) => {
@@ -482,24 +482,6 @@ function documentXml(data) {
     parts.push(summaryXml(section, periodWord, data.fields));
   });
   if (multi && data.grand) parts.push(grandXml(data.grand, sections.length, periodWord, data.fields));
-
-  const signLine = paragraph(
-    [
-      run('工人签字：', { size: 18, color: INK }),
-      run('＿＿＿＿＿＿＿＿', { size: 18, color: INK }),
-      run('　　老板签字：', { size: 18, color: INK }),
-      run('＿＿＿＿＿＿＿＿', { size: 18, color: INK }),
-    ],
-    { before: 360, after: 80 }
-  );
-  const dateLine = paragraph(
-    [
-      run('日期：', { size: 18, color: INK }),
-      run('＿＿＿＿年＿＿月＿＿日', { size: 18, color: INK }),
-      run('　　核对无误后双方各留一份', { size: 15, color: '9A9A9A' }),
-    ],
-    { after: 120 }
-  );
 
   const footer = paragraph(run('由「记工」导出', { size: 15, color: '9A9A9A' }), {
     align: 'right',
@@ -512,8 +494,6 @@ function documentXml(data) {
     '<w:body>' +
     head +
     parts.join('') +
-    signLine +
-    dateLine +
     footer +
     '<w:sectPr>' +
     '<w:pgSz w:w="11906" w:h="16838"/>' +
