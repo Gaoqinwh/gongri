@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-212345';
-import { buildStatementImage } from './wage-image.js?v=20261203-212345';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-213644';
+import { buildStatementImage } from './wage-image.js?v=20261203-213644';
 
-const APP_VERSION = '2.20.4';
+const APP_VERSION = '2.20.6';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -3238,6 +3238,7 @@ function ExportSheet({
 function LedgerSheet({ projects, records, payments, onClose }) {
   const [shown, setShown] = useState(false);
   const [query, setQuery] = useState('');
+  const [openKey, setOpenKey] = useState('');
   const drag = useSheetDrag(onClose);
 
   useEffect(() => {
@@ -3252,8 +3253,13 @@ function LedgerSheet({ projects, records, payments, onClose }) {
       const rates = projectRates(project);
       const hours = overtimeHours(record.overtime);
       const half = recordHalf(record);
+      const dots = [record.status === 'work' ? 'work' : 'rest'];
+      if (sumPayments(paymentsOnDate(payments, record.projectId, record.date)) > 0) dots.push('pay');
       list.push({
         key: `r-${record.id}`,
+        dots,
+        record,
+        payList: paymentsOnDate(payments, record.projectId, record.date),
         date: record.date,
         project: (project && project.name) || '未命名项目',
         title:
@@ -3279,6 +3285,9 @@ function LedgerSheet({ projects, records, payments, onClose }) {
       const project = projects.find((entry) => entry.id === item.projectId);
       list.push({
         key: `p-${item.id}`,
+        dots: ['pay'],
+        record: null,
+        payList: [item],
         date: item.date,
         project: (project && project.name) || '未命名项目',
         title: kindLabel(item.kind) || '生活费',
@@ -3327,22 +3336,84 @@ function LedgerSheet({ projects, records, payments, onClose }) {
         })
         , _jsxs('div', { className: "ledger-list", children: [
           shownRows.map((row) => (
-            _jsxs('div', { className: "ledger-row", children: [
-              _jsx('span', { className: "ledger-date", children: 
-                row.date
-              })
-              , _jsxs('span', { className: "ledger-main", children: [
-                _jsx('b', { children: 
-                  row.project
-                })
-                , _jsx('em', { children: 
-                  row.detail ? `${row.title} · ${row.detail}` : row.title
-                })
+            _jsxs('div', { className: `ledger-item${openKey === row.key ? ' open' : ''}`, children: [
+              _jsxs('button', {
+                type: "button",
+                className: "ledger-row",
+                onClick: () => setOpenKey(openKey === row.key ? '' : row.key),
+                'aria-expanded': openKey === row.key,
+ children: [
+                _jsxs('span', { className: "ledger-date", children: [
+                  _jsx('span', { className: "ledger-dots", 'aria-hidden': "true", children: 
+                    row.dots.map((dot) => (
+                      _jsx('i', { className: `ledger-dot ${dot}`,}, dot )
+                    ))
+                  })
+                  , row.date
+                ]})
+                , _jsxs('span', { className: "ledger-main", children: [
+                  _jsx('b', { children: 
+                    row.project
+                  })
+                  , _jsx('em', { children: 
+                    row.detail ? `${row.title} · ${row.detail}` : row.title
+                  })
+                ]})
+                , _jsxs('span', { className: "ledger-money", children: [
+                  row.wage > 0 && _jsx('b', { children: yuan(row.wage)})
+                  , row.pay > 0 && _jsx('i', { children: `−${yuan(row.pay)}`})
+                ]})
               ]})
-              , _jsxs('span', { className: "ledger-money", children: [
-                row.wage > 0 && _jsx('b', { children: yuan(row.wage)})
-                , row.pay > 0 && _jsx('i', { children: `−${yuan(row.pay)}`})
-              ]})
+              , openKey === row.key && (
+                _jsxs('div', { className: "ledger-detail", children: [
+                  row.record && (
+                    _jsxs('div', { className: "ledger-detail-row", children: [
+                      _jsx('span', { children: "正常上班"
+
+                      })
+                      , _jsx('b', { children: 
+                        row.record.status === 'leave'
+                          ? '离场'
+                          : row.record.status === 'rest'
+                            ? '休息（0 个工日）'
+                            : `${recordHalf(row.record) === 'am' ? '上午半天' : recordHalf(row.record) === 'pm' ? '下午半天' : '整天'}（${trim(Number(row.record.days) || 0)} 个工日）`
+                      })
+                    ]})
+                  )
+                  , row.record && overtimeHours(row.record.overtime) > 0 && (
+                    _jsxs('div', { className: "ledger-detail-row", children: [
+                      _jsx('span', { children: "加班"
+
+                      })
+                      , _jsx('b', { children: 
+                        `${row.record.overtime.start}–${row.record.overtime.end} · ${trim(
+                          overtimeHours(row.record.overtime)
+                        )} 小时`
+                      })
+                    ]})
+                  )
+                  , row.wage > 0 && (
+                    _jsxs('div', { className: "ledger-detail-row", children: [
+                      _jsx('span', { children: "工资"
+
+                      })
+                      , _jsx('b', { children: 
+                        yuan(row.wage)
+                      })
+                    ]})
+                  )
+                  , row.payList.map((item) => (
+                    _jsxs('div', { className: "ledger-detail-row pay" , children: [
+                      _jsx('span', { children: 
+                        kindLabel(item.kind) || '生活费'
+                      })
+                      , _jsx('b', { children: 
+                        `−${yuan(Number(item.amount) || 0)}`
+                      })
+                    ]}, item.id)
+                  ))
+                ]})
+              )
             ]}, row.key)
           ))
           , filtered.length === 0 && (
