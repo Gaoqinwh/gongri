@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-212223';
-import { buildStatementImage } from './wage-image.js?v=20261203-212223';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-212305';
+import { buildStatementImage } from './wage-image.js?v=20261203-212305';
 
-const APP_VERSION = '2.20.2';
+const APP_VERSION = '2.20.3';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1485,13 +1485,16 @@ export default function App() {
   );
 
   // 面板开着时锁住底层页面滚动，手指滑动只作用在面板里
+  const bodyOverflowRef = useRef('');
   useEffect(() => {
-    if (!sheetOpen) return undefined;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
-    };
+    if (sheetOpen) {
+      if (document.body.style.overflow !== 'hidden') {
+        bodyOverflowRef.current = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+      }
+      return;
+    }
+    document.body.style.overflow = bodyOverflowRef.current || '';
   }, [sheetOpen]);
 
   useEffect(() => {
