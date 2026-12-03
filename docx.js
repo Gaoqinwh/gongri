@@ -47,6 +47,7 @@ function paragraph(content, options = {}) {
     keepNext = false,
     shade,
     indent,
+    left,
     style,
   } = options;
   const runs = Array.isArray(content) ? content.join('') : content;
@@ -57,6 +58,7 @@ function paragraph(content, options = {}) {
     (shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${shade}"/>` : '') +
     `<w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="auto"/>` +
     (indent ? `<w:ind w:left="${indent}" w:right="${indent}"/>` : '') +
+    (left ? `<w:ind w:left="${left}"/>` : '') +
     `<w:jc w:val="${align}"/></w:pPr>` +
     runs +
     '</w:p>'
@@ -118,6 +120,8 @@ function table(widths, rows, cellMargin = 70) {
 }
 
 const TABLE_WIDTH = 8600;
+// A4 正文宽 9638，表格 8600 居中后左右各留 519，表格外的文字按这个缩进才和表格左边对齐
+const TABLE_INSET = 519;
 
 /// 一天的明细表：日期 / 状态 / 工日 / 加班 / 工资 / 备注。
 /// 加班时间段写进「加班」格，备注（含生活费金额）写进「备注」格，不再单独占一行。
@@ -277,8 +281,11 @@ function rowsTable(rows, fields = {}, groups = null, projectName = '', rate = nu
     if (show.wage) bits.push(`工资 ${group.summary.wage}`);
     if (show.paid) bits.push(`支账 ${group.summary.paid}`);
     return paragraph(
-      [run('本月合计：', { size: 19, bold: true, color: '1F3A2D' }), run(bits.join('　·　'), { size: 19, color: INK })],
-      { align: 'left', before: 260, after: 120 }
+      [
+        run('本月合计：', { size: 19, bold: true, color: '1F3A2D' }),
+        run(bits.join('　·　'), { size: 19, color: INK }),
+      ],
+      { align: 'left', left: TABLE_INSET, before: 260, after: 120 }
     );
   };
 
@@ -328,6 +335,7 @@ function rowsTable(rows, fields = {}, groups = null, projectName = '', rate = nu
       titleParts.push(
         paragraph(run(group.label, { bold: true, size: 26, color: '1F3A2D' }), {
           align: 'left',
+          left: TABLE_INSET,
           before: 20,
           after: 80,
           keepNext: true,
@@ -411,12 +419,12 @@ function summaryXml(section, periodWord, fields = {}) {
       after: 90,
       keepNext: true,
     }) +
-    paragraph(headParts, { after: 70 }) +
+    paragraph(headParts, { after: 70, left: TABLE_INSET }) +
     (moneyParts.length
-      ? paragraph(moneyParts, { after: 40 })
+      ? paragraph(moneyParts, { after: 40, left: TABLE_INSET })
       : '') +
     (totalParts.length
-      ? paragraph(totalParts, { after: 60 })
+      ? paragraph(totalParts, { after: 60, left: TABLE_INSET })
       : '') +
     (section.opening && show.balance !== false
       ? paragraph(
@@ -438,7 +446,7 @@ function summaryXml(section, periodWord, fields = {}) {
               color: totals.negative ? OT : GREEN,
             }),
           ],
-          { shade: BALANCE_FILL, indent: 120, before: 60, after: 140 }
+          { align: 'left', shade: BALANCE_FILL, indent: 120, left: TABLE_INSET, before: 60, after: 140 }
         )
       : '')
   );
