@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-174014';
-import { buildStatementImage } from './wage-image.js?v=20261203-174014';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-174407';
+import { buildStatementImage } from './wage-image.js?v=20261203-174407';
 
-const APP_VERSION = '2.14.1';
+const APP_VERSION = '2.14.2';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -2954,21 +2954,6 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
   const balance = round2(allWage - allPaid);
   const { main, sub } = splitProjectName(project.name);
 
-  // 支账按类型拆开：生活费 / 借支 / 罚款 / 结清工资
-  const kindTotals = {};
-  own.forEach((item) => {
-    const kind = recordKind(item);
-    const amount = Number(item.paid) || 0;
-    if (!kind || amount <= 0) return;
-    kindTotals[kind] = round2((kindTotals[kind] || 0) + amount);
-  });
-  const breakdown = Object.keys(KIND_LABELS)
-    .filter((kind) => kindTotals[kind] > 0)
-    .map((kind) => `${KIND_LABELS[kind]} ${yuan(kindTotals[kind])}`);
-  const settleRecords = own
-    .filter((item) => recordKind(item) === 'settle' && Number(item.paid) > 0)
-    .sort((a, b) => (a.date < b.date ? 1 : -1));
-  const lastSettle = settleRecords[0] || null;
   // 支账明细：谁、哪天、什么类型、多少钱，新的在上
   const payList = own
     .filter((item) => Number(item.paid) > 0)
@@ -3016,24 +3001,8 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
             , row('时薪', rates.daily > 0 ? yuan(rates.hourly) : '—')
             , row('加班时薪', rates.daily > 0 ? yuan(rates.otHourly) : '—')
           ]})
-          , _jsxs('section', { className: "detail-section", children: [
-            _jsx('p', { className: "detail-section-title", children: "金额"
 
-            })
-            , row('总工资', yuan(allWage))
-            , row('支账', yuan(allPaid))
-          ]})
         ]})
-        , breakdown.length > 0 && (
-          _jsx('p', { className: "detail-breakdown", children: 
-            breakdown.join(' · ')
-          })
-        )
-        , lastSettle && (
-          _jsx('p', { className: "detail-note", children: 
-            `上次结清：${dayLabel(lastSettle.date)} ${yuan(Number(lastSettle.paid) || 0)}`
-          })
-        )
         , payList.length > 0 && (
           _jsxs('div', { className: "detail-list", children: [
             _jsx('div', { className: "detail-list-head", children: 
@@ -3055,11 +3024,16 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
           ]})
         )
         , _jsxs('div', { className: "detail-total", children: [
-          _jsx('span', { children: 
-            balance >= 0 ? '应得工资余额' : '支账'
-          })
-          , _jsx('b', { children: 
-            yuan(balance >= 0 ? balance : allPaid)
+          _jsxs('div', { className: "detail-total-main", children: [
+            _jsx('span', { children: 
+              balance >= 0 ? '应得工资余额' : '支账'
+            })
+            , _jsx('b', { children: 
+              yuan(balance >= 0 ? balance : allPaid)
+            })
+          ]})
+          , _jsx('p', { className: "detail-total-sub", children: 
+            `总工资 ${yuan(allWage)}　·　支账 ${yuan(allPaid)}`
           })
         ]})
         , _jsxs('div', { className: "detail-actions", children: [
