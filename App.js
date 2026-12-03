@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-211133';
-import { buildStatementImage } from './wage-image.js?v=20261203-211133';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-211216';
+import { buildStatementImage } from './wage-image.js?v=20261203-211216';
 
-const APP_VERSION = '2.20.0';
+const APP_VERSION = '2.20.1';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1150,6 +1150,25 @@ export default function App() {
             String(round2(recordWage(record, rates.daily, rates.otHourly))),
             paidList.length > 0 ? String(sumPayments(paidList)) : '',
             paidList.map((item) => kindLabel(item.kind) || '生活费').join(' + '),
+          ];
+          if (fields.days === false) row.splice(3, 1);
+          lines.push(row.map(escape).join(','));
+          csvRows += 1;
+        });
+        // 只有支账、没有出勤的日子也单独来一行，不然金额会漏
+        pickPayments(payments, project.id, start, end).forEach((item) => {
+          const hasRecord = own.some((record) => record.date === item.date);
+          if (hasRecord) return;
+          const row = [
+            item.date,
+            project.name || '未命名项目',
+            '—',
+            '',
+            '',
+            '',
+            '0',
+            String(round2(Number(item.amount) || 0)),
+            kindLabel(item.kind) || '生活费',
           ];
           if (fields.days === false) row.splice(3, 1);
           lines.push(row.map(escape).join(','));
