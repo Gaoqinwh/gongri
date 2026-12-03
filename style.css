@@ -1852,11 +1852,11 @@ select:focus-visible {
   border-top: 0;
 }
 .detail-section-title {
-  margin: 0 2px 4px;
-  font-size: 11px;
+  margin: 0 2px 2px;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.12em;
-  color: var(--muted);
+  letter-spacing: 0.16em;
+  color: #9a988f;
 }
 .detail-row {
   display: flex;
@@ -1869,18 +1869,33 @@ select:focus-visible {
 .detail-row:last-child {
   border-bottom: 0;
 }
-.detail-row span {
+.detail-row-label {
   font-size: 15px;
-  color: var(--muted);
+  color: var(--ink);
 }
-.detail-row b {
-  font-size: 16px;
-  font-weight: 600;
+.detail-row-amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  min-width: 0;
+}
+.detail-row-amount b {
+  font-size: 16.5px;
+  font-weight: 700;
   letter-spacing: -0.01em;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
+.detail-row-sub {
+  font-size: 11.5px;
+  font-style: normal;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .detail-total {
-  margin-top: 18px;
+  margin-top: 2px;
   padding: 14px 16px 13px;
   border-radius: 18px;
   background: linear-gradient(180deg, rgba(46, 107, 79, 0.1), rgba(46, 107, 79, 0.05));
@@ -2177,10 +2192,14 @@ button.month-name:active { background: var(--fill); }
   padding: 7px 0;
   font-size: 13px;
 }
+.detail-list-head {
+  color: #9a988f;
+}
 .detail-list-date {
   flex: none;
-  color: var(--muted);
   width: 72px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 .detail-list-kind {
   flex: 1;
@@ -2188,5 +2207,6 @@ button.month-name:active { background: var(--fill); }
 }
 .detail-list-row b {
   flex: none;
-  font-weight: 700;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
