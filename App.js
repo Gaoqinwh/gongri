@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-223656';
-import { buildStatementImage } from './wage-image.js?v=20261203-223656';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-225109';
+import { buildStatementImage } from './wage-image.js?v=20261203-225109';
 
-const APP_VERSION = '2.23.4';
+const APP_VERSION = '2.23.5';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1166,71 +1166,6 @@ export default function App() {
   /// 按导出面板选的项目和时间，生成一张工资单 / 汇总图片。
   const runImageExport = async ({ projectIds, start, end, label, fields }) => {
     const chosen = projects.filter((project) => projectIds.includes(project.id));
-
-    // CSV：给老板 / Excel 用的表格，一行一天
-    if (format === 'csv') {
-      const head = ['日期', '项目', '状态', '工日', '加班小时', '加班时段', '工资', '支账', '支账类型'];
-      if (fields.days === false) head.splice(3, 1);
-      const lines = [head.join(',')];
-      const escape = (text) => `"${String(text).replace(/"/g, '""')}"`;
-      let csvRows = 0;
-      chosen.forEach((project) => {
-        const rates = projectRates(project);
-        const own = records
-          .filter((record) => record.projectId === project.id)
-          .filter((record) => inRange(record.date, start, end))
-          .sort((a, b) => (a.date < b.date ? -1 : 1));
-        const allOwn = records.filter((record) => record.projectId === project.id);
-        own.forEach((record) => {
-          const hours = overtimeHours(record.overtime);
-          const paidList = paymentsOnDate(payments, project.id, record.date);
-          const row = [
-            record.date,
-            project.name || '未命名项目',
-            record.status === 'work' ? '上班' : record.status === 'leave' ? '离场' : '休息',
-            record.days > 0 ? trim(Number(record.days)) : '',
-            hours > 0 ? trim(hours) : '',
-            record.overtime ? `${record.overtime.start}–${record.overtime.end}` : '',
-            String(round2(recordWage(record, rates.daily, rates.otHourly))),
-            paidList.length > 0 ? String(sumPayments(paidList)) : '',
-            paidList.map((item) => kindLabel(item.kind) || '生活费').join(' + '),
-          ];
-          if (fields.days === false) row.splice(3, 1);
-          lines.push(row.map(escape).join(','));
-          csvRows += 1;
-        });
-        // 只有支账、没有出勤的日子也单独来一行，不然金额会漏
-        pickPayments(payments, project.id, start, end).forEach((item) => {
-          const hasRecord = allOwn.some((record) => record.date === item.date);
-          if (hasRecord) return;
-          const row = [
-            item.date,
-            project.name || '未命名项目',
-            '—',
-            '',
-            '',
-            '',
-            '0',
-            String(round2(Number(item.amount) || 0)),
-            kindLabel(item.kind) || '生活费',
-          ];
-          if (fields.days === false) row.splice(3, 1);
-          lines.push(row.map(escape).join(','));
-          csvRows += 1;
-        });
-      });
-      if (csvRows === 0) {
-        alert('这段时间没有记录，换一个时间或项目再导出。');
-        return false;
-      }
-      const csv = `\ufeff${lines.join('\r\n')}\r\n`;
-      const csvBlob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-      const csvName = `记工_${safeFileName(label)}_明细.csv`;
-      const csvResult = await saveFile(csvBlob, csvName, 'text/csv');
-      if (csvResult === 'cancelled') return false;
-      showToast(`已导出 ${csvRows} 行表格`);
-      return true;
-    }
     const sections = [];
     const totals = { days: 0, hours: 0, wage: 0, paid: 0 };
     for (const project of chosen) {
@@ -1305,6 +1240,69 @@ export default function App() {
       `${pad(now.getHours())}:${pad(now.getMinutes())}`;
 
     const chosen = projects.filter((project) => projectIds.includes(project.id));
+
+    // CSV：给老板 / Excel 用的表格，一行一天
+    if (format === 'csv') {
+      const head = ['日期', '项目', '状态', '工日', '加班小时', '加班时段', '工资', '支账', '支账类型'];
+      if (fields.days === false) head.splice(3, 1);
+      const lines = [head.join(',')];
+      const escape = (text) => `"${String(text).replace(/"/g, '""')}"`;
+      let csvRows = 0;
+      chosen.forEach((project) => {
+        const rates = projectRates(project);
+        const own = records
+          .filter((record) => record.projectId === project.id)
+          .filter((record) => inRange(record.date, start, end))
+          .sort((a, b) => (a.date < b.date ? -1 : 1));
+        const allOwn = records.filter((record) => record.projectId === project.id);
+        own.forEach((record) => {
+          const hours = overtimeHours(record.overtime);
+          const paidList = paymentsOnDate(payments, project.id, record.date);
+          const row = [
+            record.date,
+            project.name || '未命名项目',
+            record.status === 'work' ? '上班' : record.status === 'leave' ? '离场' : '休息',
+            record.days > 0 ? trim(Number(record.days)) : '',
+            hours > 0 ? trim(hours) : '',
+            record.overtime ? `${record.overtime.start}–${record.overtime.end}` : '',
+            String(round2(recordWage(record, rates.daily, rates.otHourly))),
+            paidList.length > 0 ? String(sumPayments(paidList)) : '',
+            paidList.map((item) => kindLabel(item.kind) || '生活费').join(' + '),
+          ];
+          if (fields.days === false) row.splice(3, 1);
+          lines.push(row.map(escape).join(','));
+          csvRows += 1;
+        });
+        pickPayments(payments, project.id, start, end).forEach((item) => {
+          if (allOwn.some((record) => record.date === item.date)) return;
+          const row = [
+            item.date,
+            project.name || '未命名项目',
+            '—',
+            '',
+            '',
+            '',
+            '0',
+            String(round2(Number(item.amount) || 0)),
+            kindLabel(item.kind) || '生活费',
+          ];
+          if (fields.days === false) row.splice(3, 1);
+          lines.push(row.map(escape).join(','));
+          csvRows += 1;
+        });
+      });
+      if (csvRows === 0) {
+        alert('这段时间没有记录，换一个时间或项目再导出。');
+        return false;
+      }
+      const csv = `\ufeff${lines.join('\r\n')}\r\n`;
+      const csvBlob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const csvName = `记工_${safeFileName(label)}_明细.csv`;
+      const csvResult = await saveFile(csvBlob, csvName, 'text/csv');
+      if (csvResult === 'cancelled') return false;
+      showToast(`已导出 ${csvRows} 行表格`);
+      return true;
+    }
     const sections = [];
     let grandWage = 0;
     let grandPaid = 0;
