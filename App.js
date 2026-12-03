@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-182236';
-import { buildStatementImage } from './wage-image.js?v=20261203-182236';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-183322';
+import { buildStatementImage } from './wage-image.js?v=20261203-183322';
 
-const APP_VERSION = '2.14.9';
+const APP_VERSION = '2.15.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -3028,7 +3028,7 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
             , payList.map((item) => (
               _jsxs('div', { className: "detail-list-row", children: [
                 _jsx('span', { className: "detail-list-date", children: 
-                  dayLabel(item.date)
+                  item.date
                 })
                 , _jsx('span', { className: "detail-list-kind", children: 
                   kindLabel(recordKind(item)) || '生活费'
