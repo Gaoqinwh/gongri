@@ -1841,29 +1841,37 @@ select:focus-visible {
 .detail-rows {
   margin-top: 2px;
 }
-.detail-section {
-  margin-top: 20px;
-  padding-top: 14px;
-  border-top: 1px solid var(--hairline);
-}
-.detail-section:first-child {
-  margin-top: 8px;
-  padding-top: 0;
-  border-top: 0;
+/* 详情里的三块，用「我的」项目卡的卡片样式 */
+.detail-card {
+  margin-top: 12px;
+  padding: 14px 16px 6px;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.74));
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 26px -20px rgba(20, 40, 30, 0.45);
 }
 .detail-section-title {
-  margin: 0 2px 4px;
-  font-size: 16px;
+  margin: 0 0 2px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: 0;
   color: var(--ink);
+}
+@media (prefers-color-scheme: dark) {
+  .detail-card {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: none;
+  }
 }
 .detail-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 16px;
-  padding: 10px 2px;
+  gap: 14px;
+  padding: 9px 0;
   border-bottom: 1px solid var(--hairline);
 }
 .detail-row:last-child {
@@ -1872,28 +1880,24 @@ select:focus-visible {
 .detail-row-label {
   font-size: 15px;
   color: var(--ink);
-}
-.detail-row-amount {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: 4px;
   min-width: 0;
 }
-.detail-row-amount b {
-  font-size: 16.5px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
 .detail-row-sub {
+  margin-left: 7px;
   font-size: 12px;
   font-style: normal;
   font-weight: 500;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+.detail-row-amount {
+  flex: none;
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .detail-total {
   margin-top: 2px;
@@ -2175,38 +2179,34 @@ button.month-name:active { background: var(--fill); }
 
 /* 项目详情：支账明细 */
 .detail-list {
-  margin-top: 18px;
-  padding-top: 12px;
-  border-top: 1px solid var(--hairline);
+  margin-top: 0;
 }
-.detail-list-head {
-  margin: 0 2px 2px;
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: 0;
-  color: var(--ink);
-}
+
 .detail-list-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
   align-items: baseline;
-  gap: 10px;
-  padding: 5px 0;
+  gap: 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--hairline);
   font-size: 14px;
+}
+.detail-list-row:last-child {
+  border-bottom: 0;
 }
 
 .detail-list-date {
-  flex: none;
-  width: 74px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 13.5px;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .detail-list-kind {
-  flex: 1;
   color: var(--ink);
+  font-size: 14px;
 }
 .detail-list-row b {
-  flex: none;
-  font-weight: 600;
+  font-weight: 700;
+  font-size: 14.5px;
   font-variant-numeric: tabular-nums;
 }
