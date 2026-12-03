@@ -119,7 +119,7 @@ const TABLE_WIDTH = 8600;
 
 /// 一天的明细表：日期 / 状态 / 工日 / 加班 / 工资 / 备注。
 /// 加班时间段写进「加班」格，备注（含生活费金额）写进「备注」格，不再单独占一行。
-function rowsTable(rows, fields = {}, groups = null) {
+function rowsTable(rows, fields = {}, groups = null, projectName = '') {
   const show = {
     days: fields.days !== false,
     overtime: fields.overtime !== false,
@@ -128,56 +128,63 @@ function rowsTable(rows, fields = {}, groups = null) {
     note: fields.note !== false,
   };
   const all = [
-    { key: 'date', label: '日期', width: 2000, align: 'left' },
-    { key: 'status', label: '状态', width: 1650, align: 'center' },
-    { key: 'days', label: '工日', width: 1150, align: 'center' },
-    { key: 'overtime', label: '加班', width: 2100, align: 'center' },
-    { key: 'wage', label: '工资', width: 1800, align: 'right' },
-    { key: 'paid', label: '支账', width: 1600, align: 'right' },
-    { key: 'note', label: '备注', width: 1800, align: 'left' },
+    { key: 'date', label: '日期', width: 2000 },
+    { key: 'status', label: '状态', width: 1650 },
+    { key: 'days', label: '工日', width: 1150 },
+    { key: 'overtime', label: '加班', width: 2100 },
+    { key: 'wage', label: '工资', width: 1800 },
+    { key: 'paid', label: '支账', width: 1600 },
+    { key: 'note', label: '备注', width: 1800 },
   ];
   const cols = all.filter((col) => col.key === 'date' || col.key === 'status' || show[col.key]);
   const totalBase = cols.reduce((sum, col) => sum + col.width, 0);
   const widths = cols.map((col) => Math.round((col.width / totalBase) * TABLE_WIDTH));
   const span = cols.length;
 
-  const head = row(
-    cols.map((col, index) =>
-      cell(
-        paragraph(run(col.label, { bold: true, size: 18, color: '1F3A2D' }), {
-          align: 'center',
-        }),
-        widths[index],
-        { fill: HEAD_FILL }
-      )
-    ),
-    { header: true }
-  );
+  const headRow = (size, pad) =>
+    row(
+      cols.map((col, index) =>
+        cell(
+          paragraph(run(col.label, { bold: true, size: size + 1, color: '1F3A2D' }), {
+            align: 'center',
+            before: pad,
+            after: pad,
+          }),
+          widths[index],
+          { fill: HEAD_FILL }
+        )
+      ),
+      { header: true }
+    );
 
-  let body = [];
-  const emitRow = (item) => {
+  // 一天一行，字号和上下留白跟月份密度走
+  const emitRow = (item, size, pad, into) => {
     const isPayment = Boolean(item.paid);
     const cells = cols.map((col, index) => {
       const width = widths[index];
-      if (col.key === 'date') {
-        return cell(paragraph(run(item.date, { size: 18 }), { align: 'center' }), width);
-      }
+      const line = (text, options = {}) =>
+        paragraph(run(text, { size, ...options }), { align: 'center', before: pad, after: pad });
+      if (col.key === 'date') return cell(line(item.date), width);
       if (col.key === 'status') {
         return cell(
           paragraph(
             run(item.status, {
-              size: 18,
+              size,
               bold: item.status === '上班',
               color: item.status === '上班' ? GREEN : item.status === '离场' ? OT : MUTED,
             }),
-            { align: 'center' }
+            { align: 'center', before: pad, after: pad }
           ),
           width
         );
       }
       if (col.key === 'days') {
         return cell(
-          paragraph(run(item.days, { size: 18, bold: true }), { align: 'center' }),
+          paragraph(run(item.days, { size, bold: true }), {
+            align: 'center',
+            before: pad,
+            after: pad,
+          }),
           width
         );
       }
@@ -185,117 +192,135 @@ function rowsTable(rows, fields = {}, groups = null) {
         const paras = [
           paragraph(
             run(item.hours ? `${item.hours} 小时` : '—', {
-              size: 18,
+              size,
               bold: Boolean(item.hours),
               color: item.hours ? OT : 'A8A8A8',
             }),
-            { align: 'center', after: item.overtime ? 30 : 0 }
+            { align: 'center', before: pad, after: item.overtime ? pad + 10 : pad }
           ),
         ];
         if (item.overtime) {
           paras.push(
-            paragraph(run(item.overtime, { size: 15, color: MUTED }), { align: 'center' })
+            paragraph(run(item.overtime, { size: size - 3, color: MUTED }), {
+              align: 'center',
+              after: pad,
+            })
           );
         }
         return cell(paras, width);
       }
       if (col.key === 'wage') {
         return cell(
-          paragraph(run(item.wage, { size: 18, bold: true }), { align: 'center' }),
+          paragraph(run(item.wage, { size, bold: true }), {
+            align: 'center',
+            before: pad,
+            after: pad,
+          }),
           width
         );
       }
       if (col.key === 'paid') {
         return cell(
-          paragraph(run(item.paid || '—', {
-            size: 17,
-            bold: Boolean(item.paid),
-            color: item.paid ? PAY : 'A8A8A8',
-          }), { align: 'center' }),
+          paragraph(
+            run(item.paid || '—', {
+              size: size - 1,
+              bold: Boolean(item.paid),
+              color: item.paid ? PAY : 'A8A8A8',
+            }),
+            { align: 'center', before: pad, after: pad }
+          ),
           width
         );
       }
-      // 备注列只放备注文字，金额在单独的「支账」列里
       const parts = [];
       if (item.note && item.note !== '无') {
-        parts.push(run(item.note, { size: 17, color: MUTED }));
+        parts.push(run(item.note, { size: size - 1, color: MUTED }));
       }
       return cell(
-        paragraph(parts.length ? parts : run('—', { size: 17, color: 'A8A8A8' }), {
+        paragraph(parts.length ? parts : run('—', { size: size - 1, color: 'A8A8A8' }), {
           align: 'center',
+          before: pad,
+          after: pad,
         }),
         width
       );
     });
-    body.push(row(cells));
+    into.push(row(cells));
   };
 
-  const tableNote = row([
-    cell(
-      paragraph(
-        run(
-          fields.wage !== false || fields.paid !== false
-            ? '余额 = 项目累计工资 − 项目累计支账　·　支账含生活费 / 借支 / 罚款扣款 / 结清工资。'
-            : '工日按 0.5 / 1 天记，加班按小时记，只统计工时。',
-          { size: 15, color: MUTED }
+  const footNote = (size, pad) =>
+    row([
+      cell(
+        paragraph(
+          run(
+            fields.wage !== false || fields.paid !== false
+              ? '余额 = 项目累计工资 − 项目累计支账　·　支账含生活费 / 借支 / 罚款扣款 / 结清工资。'
+              : '工日按 0.5 / 1 天记，加班按小时记，只统计工时。',
+            { size: Math.max(13, size - 3), color: MUTED }
+          ),
+          { align: 'center', before: pad, after: pad }
         ),
-        { align: 'center' }
+        TABLE_WIDTH,
+        { span, fill: 'FBFCFB' }
       ),
-      TABLE_WIDTH,
-      { span, fill: 'FBFCFB' }
-    ),
-  ]);
+    ]);
 
+  const subtotalRow = (group, size, pad) => {
+    const raw = group.summary.raw || {};
+    const bits = [];
+    if (show.days && raw.days) bits.push(`${group.summary.days} 个工日`);
+    if (show.overtime && raw.hours) bits.push(`加班 ${group.summary.hours} 小时`);
+    if (show.wage) bits.push(`工资 ${group.summary.wage}`);
+    if (show.paid && raw.paid) bits.push(`支账 ${group.summary.paid}`);
+    return row([
+      cell(
+        paragraph(run(`本月合计：${bits.join('  ·  ')}`, { size, bold: true, color: INK }), {
+          align: 'center',
+          before: pad,
+          after: pad,
+        }),
+        TABLE_WIDTH,
+        { span, fill: 'F7FAF8' }
+      ),
+    ]);
+  };
+
+  // 一个月一页：标题放在表格上方，行多就压小字号和留白，尽量一页装下
   if (groups && groups.length > 0) {
-    const tables = [];
-    groups.forEach((group, groupIndex) => {
-      body = [];
-      body.push(
-        row([
-          cell(
-            paragraph(run(group.label, { bold: true, size: 20, color: GREEN }), {
-              align: 'center',
-              before: 120,
-            }),
-            TABLE_WIDTH,
-            { span, fill: 'EDF4EF' }
-          ),
-        ])
+    const chunks = [];
+    groups.forEach((group, index) => {
+      const count = group.rows.length;
+      const level = count > 34 ? 2 : count > 22 ? 1 : 0;
+      const size = level === 2 ? 14 : level === 1 ? 16 : 18;
+      const pad = level === 2 ? 6 : level === 1 ? 16 : 36;
+      const body = [];
+      group.rows.forEach((item) => emitRow(item, size, pad, body));
+      body.push(subtotalRow(group, size, pad));
+      const titleSize = level === 2 ? 18 : level === 1 ? 20 : 22;
+      const title = paragraph(
+        run(`${projectName ? `${projectName} · ` : ''}${group.label}`, {
+          bold: true,
+          size: titleSize,
+          color: '1F3A2D',
+        }),
+        { align: 'center', before: 0, after: 100, keepNext: true }
       );
-      group.rows.forEach(emitRow);
-      // 月合计也要跟着「内容」开关走，不然只想要工时的表会漏出金额
-      const raw = group.summary.raw || {};
-      const bits = [];
-      if (show.days && raw.days) bits.push(`${group.summary.days} 个工日`);
-      if (show.overtime && raw.hours) bits.push(`加班 ${group.summary.hours} 小时`);
-      if (show.wage) bits.push(`工资 ${group.summary.wage}`);
-      if (show.paid && raw.paid) bits.push(`支账 ${group.summary.paid}`);
-      body.push(
-        row([
-          cell(
-            paragraph(run(`本月合计：${bits.join('  ·  ')}`, { size: 17, bold: true, color: INK }), {
-              align: 'center',
-            }),
-            TABLE_WIDTH,
-            { span, fill: 'F7FAF8' }
-          ),
-        ])
-      );
-      tables.push(
-        table(widths, [
-          head,
-          ...body,
-          ...(groupIndex === groups.length - 1 ? [tableNote] : []),
-        ])
+      chunks.push(
+        title +
+          table(widths, [
+            headRow(size, pad),
+            ...body,
+            ...(index === groups.length - 1 ? [footNote(size, pad)] : []),
+          ])
       );
     });
-    // 每个月单独一张表，中间分页
-    return tables.join(pageBreak());
-  } else {
-    rows.forEach(emitRow);
+    return chunks.join(pageBreak());
   }
 
-  return table(widths, [head, ...body, tableNote]);
+  const body = [];
+  rows.forEach((item) => emitRow(item, 18, 36, body));
+  body.push(footNote(18, 36));
+  return table(widths, [headRow(18, 36), ...body]);
 }
 
 function divider() {
@@ -477,7 +502,9 @@ function documentXml(data) {
   sections.forEach((section, index) => {
     if (index > 0) parts.push(pageBreak());
     if (multi) parts.push(sectionHead(section));
-    parts.push(rowsTable(section.rows, data.fields, section.months || null));
+    parts.push(
+      rowsTable(section.rows, data.fields, section.months || null, section.project || '')
+    );
     parts.push(divider());
     parts.push(summaryXml(section, periodWord, data.fields));
   });
