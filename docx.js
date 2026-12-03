@@ -522,19 +522,9 @@ function documentXml(data) {
   const multi = sections.length > 1;
   const periodWord = data.periodWord || '本月';
 
-  const head =
-    paragraph(run(data.title || '记工表', { bold: true, size: 36, color: '1F3A2D' }), {
-      align: 'center',
-      after: 80,
-    }) +
-    paragraph(run(data.subtitle || '', { size: 22, color: MUTED }), {
-      align: 'center',
-      after: 40,
-    }) +
-    paragraph(run(`导出时间：${data.generatedAt}`, { size: 17, color: '9A9A9A' }), {
-      align: 'center',
-      after: 200,
-    });
+  // 文档开头不再自动加大标题、时间范围、导出时间：
+  // 每个月自己带「项目名 + 月份」的标题，重复写一遍反而乱
+  const head = '';
 
   // 单项目导出时，标题下面也标一下单价，老板核对时不用再问
   const onlySection = sections[0];
