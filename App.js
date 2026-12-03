@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-213929';
-import { buildStatementImage } from './wage-image.js?v=20261203-213929';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-214039';
+import { buildStatementImage } from './wage-image.js?v=20261203-214039';
 
-const APP_VERSION = '2.20.7';
+const APP_VERSION = '2.20.8';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -2963,13 +2963,13 @@ function ExportSheet({
   const submit = () => {
     if (!canExport) return;
     const payload = { projectIds: chosenIds, start, end, label, fields, format };
-    if (format === 'image') {
-      Promise.resolve(onExportImage(payload)).then((ok) => {
+    // 三种格式统一：成功就关面板，取消就留在这儿
+    const run = format === 'image' ? onExportImage : onExport;
+    Promise.resolve(run(payload))
+      .then((ok) => {
         if (ok) onClose();
-      });
-      return;
-    }
-    onExport(payload);
+      })
+      .catch(() => {});
   };
 
   return (
