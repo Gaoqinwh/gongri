@@ -2202,7 +2202,7 @@ button.month-name:active { background: var(--fill); }
 
 .detail-list-date {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 14px;
   text-align: left;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
