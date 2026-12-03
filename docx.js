@@ -285,6 +285,16 @@ function rowsTable(rows, fields = {}, groups = null, projectName = '') {
     ]);
   };
 
+  // 项目名带括号的，主名一行、括号说明一行，都居中
+  const splitName = (name) => {
+    const text = String(name || '').trim();
+    const full = text.match(/^(.*?)（(.+)）$/);
+    if (full && full[1].trim()) return { main: full[1].trim(), sub: `（${full[2].trim()}）` };
+    const half = text.match(/^(.*?)\((.+)\)$/);
+    if (half && half[1].trim()) return { main: half[1].trim(), sub: `（${half[2].trim()}）` };
+    return { main: text, sub: '' };
+  };
+
   // 一个月一页：标题放在表格上方，行多就压小字号和留白，尽量一页装下
   if (groups && groups.length > 0) {
     const chunks = [];
@@ -296,15 +306,36 @@ function rowsTable(rows, fields = {}, groups = null, projectName = '') {
       const body = [];
       group.rows.forEach((item) => emitRow(item, size, pad, body));
       body.push(subtotalRow(group, size, pad));
-      const titleSize = level === 2 ? 18 : level === 1 ? 20 : 22;
-      const title = paragraph(
-        run(`${projectName ? `${projectName} · ` : ''}${group.label}`, {
-          bold: true,
-          size: titleSize,
-          color: '1F3A2D',
-        }),
-        { align: 'center', before: 0, after: 100, keepNext: true }
+      const titleSize = level === 2 ? 22 : level === 1 ? 24 : 28;
+      const nameInfo = splitName(projectName);
+      const titleParts = [];
+      if (nameInfo.main) {
+        titleParts.push(
+          paragraph(run(nameInfo.main, { bold: true, size: titleSize, color: '1F3A2D' }), {
+            align: 'center',
+            after: nameInfo.sub ? 20 : 40,
+            keepNext: true,
+          })
+        );
+        if (nameInfo.sub) {
+          titleParts.push(
+            paragraph(run(nameInfo.sub, { bold: false, size: titleSize - 6, color: MUTED }), {
+              align: 'center',
+              after: 40,
+              keepNext: true,
+            })
+          );
+        }
+      }
+      titleParts.push(
+        paragraph(run(group.label, { bold: true, size: titleSize - 2, color: '1F3A2D' }), {
+          align: 'center',
+          before: 40,
+          after: 100,
+          keepNext: true,
+        })
       );
+      const title = titleParts.join('');
       chunks.push(
         title +
           table(widths, [
