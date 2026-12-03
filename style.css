@@ -2317,7 +2317,8 @@ button.detail-list-row:active {
   min-width: 0;
   border: 0;
   background: none;
-  font-size: 14px;
+  /* 小于 16px 时 iOS 会在聚焦时自动放大页面 */
+  font-size: 16px;
   color: var(--ink);
   outline: none;
 }
