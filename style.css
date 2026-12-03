@@ -2266,3 +2266,23 @@ button.detail-list-row {
 button.detail-list-row:active {
   opacity: 0.6;
 }
+
+/* 备份卡：自动备份的说明和恢复 */
+.datacard-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 2px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.datacard-restore {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.datacard-restore:active { opacity: 0.7; }
