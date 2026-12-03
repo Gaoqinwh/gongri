@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-153658';
-import { buildStatementImage } from './wage-image.js?v=20261203-153658';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-155556';
+import { buildStatementImage } from './wage-image.js?v=20261203-155556';
 
-const APP_VERSION = '2.12.9';
+const APP_VERSION = '2.13.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -104,13 +104,27 @@ function overtimeHours(overtime) {
 }
 
 /// 只有收款（发生活费）、没有工日和加班的记录。
+/// 支账的几种类型：生活费 / 借支 / 罚款 / 结清工资。旧记录存在 note='living'。
+const KIND_LABELS = {
+  living: '生活费',
+  loan: '借支',
+  fine: '罚款扣款',
+  settle: '结清工资',
+};
+const recordKind = (record) => {
+  if (record.kind && KIND_LABELS[record.kind]) return record.kind;
+  if (record.note === 'living' || record.note === 'wage') return 'living';
+  return '';
+};
+const kindLabel = (kind) => KIND_LABELS[kind] || '';
+
 /// 上午 / 下午：新记录存在 half，旧记录还在 note 里。
 const recordHalf = (record) => {
   if (record.half === 'am' || record.half === 'pm') return record.half;
   if (record.note === 'am' || record.note === 'pm') return record.note;
   return null;
 };
-const recordLiving = (record) => record.note === 'living' || record.note === 'wage';
+const recordLiving = (record) => Boolean(recordKind(record));
 
 const isPaymentOnly = (record) =>
   (Number(record.paid) || 0) > 0 &&
@@ -720,7 +734,8 @@ export default function App() {
             : raw.note === 'am' || raw.note === 'pm'
               ? raw.note
               : null;
-        const note = raw.note === 'living' || raw.note === 'wage' ? 'living' : '';
+        const rawKind = KIND_LABELS[raw.kind] ? raw.kind : '';
+        const note = rawKind || (raw.note === 'living' || raw.note === 'wage' ? 'living' : '');
         const projectId = ids.has(raw.projectId) ? raw.projectId : firstId;
         // 加班时间必须是 HH:MM，坏一条就会让工资变成 NaN
         const timeOk = (value) =>
@@ -741,7 +756,8 @@ export default function App() {
           status,
           days,
           half: rawHalf,
-          note,
+          kind: note,
+          note: '',
           paid: Math.max(0, Number(raw.paid) || 0),
           overtime,
           daily: Number(raw.daily) > 0 ? Number(raw.daily) : undefined,
@@ -932,7 +948,7 @@ export default function App() {
           recordHalf(record) === 'am' ? '上午上班' : recordHalf(record) === 'pm' ? '下午上班' : '';
         const noteParts = [];
         if (halfLabel) noteParts.push(halfLabel);
-        if (recordLiving(record)) noteParts.push('生活费');
+        if (recordLiving(record)) noteParts.push(kindLabel(recordKind(record)) || '生活费');
         const note = noteParts.length ? noteParts.join(' · ') : '无';
         return {
           date: `${
@@ -1779,7 +1795,7 @@ function Row({ record, daily, otHourly, onOpen }) {
   const noteParts = [];
   if (half === 'am') noteParts.push('上午上班');
   if (half === 'pm') noteParts.push('下午上班');
-  if (isPayment) noteParts.push('生活费');
+  if (isPayment) noteParts.push(kindLabel(recordKind(record)) || '生活费');
   const note = noteParts.length ? noteParts.join(' · ') : '无';
   const paid = Number(record.paid) || 0;
   const hours = overtimeHours(record.overtime);
@@ -1825,9 +1841,7 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
         : 'full';
   const [date, setDate] = useState(record.date || todayISO());
   const [shift, setShift] = useState(initialShift);
-  const [note, setNote] = useState(
-    record.note === 'living' || record.note === 'wage' ? 'living' : ''
-  );
+  const [note, setNote] = useState(recordKind(record));
   const status = shift === 'rest' ? 'rest' : 'work';
   const days = shift === 'full' ? 1 : shift === 'am' || shift === 'pm' ? 0.5 : 0;
   const shiftLabel =
@@ -1865,7 +1879,7 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
     return list;
   }, [date, records, record.projectId, isNew]);
 
-  const isPayment = note === 'wage' || note === 'living';
+  const isPayment = Boolean(note);
   const paid = Math.max(0, Number(paidText) || 0);
   const hours = overtime ? overtimeHours({ start, end }) : 0;
   const wage = days * daily + hours * otHourly;
@@ -1878,9 +1892,26 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
       item.projectId === record.projectId && item.date === date && item.id !== record.id
   );
 
+  // 这个项目现在的未结余额：累计工资 − 累计支账
+  const projectBalance = useMemo(() => {
+    const own = records.filter((item) => item.projectId === record.projectId);
+    const wageSum = own.reduce((sum, item) => sum + recordWage(item, daily, otHourly), 0);
+    const paidSum = own.reduce((sum, item) => sum + (Number(item.paid) || 0), 0);
+    return round2(wageSum - paidSum);
+  }, [records, record.projectId, daily, otHourly]);
+
   const changeNote = (next) => {
     setNote(next);
-    if (next !== 'living') setPaidText('');
+    if (!next) {
+      setPaidText('');
+      return;
+    }
+    // 结清工资：默认把当前余额填进去，省得自己算
+    if (next === 'settle' && !(Number(paidText) > 0)) {
+      setPaidText(projectBalance > 0 ? String(projectBalance) : '');
+      return;
+    }
+    if (next !== 'settle' && next !== 'living' && Number(paidText) === 0) return;
   };
 
   const submit = (event) => {
@@ -1894,7 +1925,8 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
       status,
       days,
       half: shift === 'am' || shift === 'pm' ? shift : null,
-      note: isPayment ? 'living' : '',
+      kind: isPayment ? note : '',
+      note: '',
       daily: record.daily,
       otHourly: record.otHourly,
       paid: isPayment ? round2(paid) : 0,
@@ -1958,18 +1990,27 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
             ]})
           ]})
           , _jsxs('div', { className: "field", children: [
-            _jsx('span', { className: "field-label", children: "备注"
+            _jsx('span', { className: "field-label", children: "记账"
 
             })
             , _jsxs('span', { className: "select-wrap note" , children: [
               _jsx('span', { className: "select-value", children: 
-                note === 'living' ? '生活费' : '无'
+                kindLabel(note) || '无'
               })
-              , _jsxs('select', { 'aria-label': "备注", value: note, onChange: (event) => changeNote(event.target.value), children: [
+              , _jsxs('select', { 'aria-label': "记账", value: note, onChange: (event) => changeNote(event.target.value), children: [
                 _jsx('option', { value: "", children: "无"
 
                 })
                 , _jsx('option', { value: "living", children: "生活费"
+
+                })
+                , _jsx('option', { value: "loan", children: "借支"
+
+                })
+                , _jsx('option', { value: "fine", children: "罚款扣款"
+
+                })
+                , _jsx('option', { value: "settle", children: "结清工资"
 
                 })
               ]})
@@ -2049,7 +2090,7 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
             yuan(wage)
           })
         ]})
-        , _jsx('p', { className: "caption", children: "整天记 1 个工日，半天记 0.5 个工日，休息记 0。生活费要填金额，单独算支账，不占工日。"
+        , _jsx('p', { className: "caption", children: "整天记 1 个工日，半天记 0.5 个工日，休息记 0。生活费、借支、罚款和结清工资都要填金额，算支账，不占工日。"
 
         })
         , !isNew && (
@@ -2947,6 +2988,16 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
           , row('总工资', yuan(allWage))
           , row('支账', yuan(allPaid))
         ]})
+        , breakdown.length > 0 && (
+          _jsx('p', { className: "detail-breakdown", children: 
+            breakdown.join(' · ')
+          })
+        )
+        , lastSettle && (
+          _jsx('p', { className: "detail-note", children: 
+            `上次结清：${dayLabel(lastSettle.date)} ${yuan(Number(lastSettle.paid) || 0)}`
+          })
+        )
         , _jsxs('div', { className: "detail-total", children: [
           _jsx('span', { children: 
             balance >= 0 ? '应得工资余额' : '支账'
