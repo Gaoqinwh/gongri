@@ -416,6 +416,7 @@ function summaryXml(section, periodWord, fields = {}) {
 
   return (
     paragraph(run('总结', { bold: true, size: 27, color: '1F3A2D' }), {
+      left: TABLE_INSET,
       after: 90,
       keepNext: true,
     }) +
@@ -446,7 +447,7 @@ function summaryXml(section, periodWord, fields = {}) {
               color: totals.negative ? OT : GREEN,
             }),
           ],
-          { align: 'left', shade: BALANCE_FILL, indent: 120, left: TABLE_INSET, before: 60, after: 140 }
+          { align: 'left', shade: BALANCE_FILL, left: TABLE_INSET + 120, before: 60, after: 140 }
         )
       : '')
   );
