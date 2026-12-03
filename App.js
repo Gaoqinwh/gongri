@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-212305';
-import { buildStatementImage } from './wage-image.js?v=20261203-212305';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-212345';
+import { buildStatementImage } from './wage-image.js?v=20261203-212345';
 
-const APP_VERSION = '2.20.3';
+const APP_VERSION = '2.20.4';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1063,7 +1063,11 @@ export default function App() {
   };
 
   /// 「记一笔」永远按实际时间带上今天的日期（翻到别的月份也一样）。
-  const openAdd = (day) => setEditing({ projectId: activeProject.id, date: day || todayISO() });
+  const openAdd = (day) =>
+    setEditing({
+      projectId: activeProject.id,
+      date: typeof day === 'string' && day ? day : todayISO(),
+    });
 
   /// 首页「今天」的一键记工。
 
@@ -2321,7 +2325,9 @@ function Editor({ record, records, payments, daily, otHourly, onSave, onDelete, 
   const [date, setDate] = useState(record.date || todayISO());
   const [shift, setShift] = useState(initialShift);
   const existingPayment =
-    (payments || []).find((item) => item.date === record.date) || (payments || [])[0] || null;
+    (payments || []).find(
+      (item) => item.projectId === record.projectId && item.date === record.date
+    ) || null;
   const [note, setNote] = useState(existingPayment ? existingPayment.kind : '');
   const status = shift === 'rest' ? 'rest' : 'work';
   const days = shift === 'full' ? 1 : shift === 'am' || shift === 'pm' ? 0.5 : 0;
