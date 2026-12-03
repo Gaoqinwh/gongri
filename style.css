@@ -1913,8 +1913,9 @@ select:focus-visible {
   gap: 12px;
 }
 .detail-total-main span {
-  font-size: 14px;
-  color: var(--ink-soft);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
 }
 .detail-total-main b {
   color: var(--accent);
@@ -2184,7 +2185,7 @@ button.month-name:active { background: var(--fill); }
 
 .detail-list-row {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto;
+  grid-template-columns: 76px minmax(0, 1fr) 92px;
   align-items: baseline;
   gap: 12px;
   padding: 7px 0;
@@ -2198,7 +2199,7 @@ button.month-name:active { background: var(--fill); }
 .detail-list-date {
   color: var(--muted);
   font-size: 13.5px;
-  text-align: right;
+  text-align: left;
   font-variant-numeric: tabular-nums;
 }
 .detail-list-kind {
@@ -2208,5 +2209,6 @@ button.month-name:active { background: var(--fill); }
 .detail-list-row b {
   font-weight: 700;
   font-size: 14.5px;
+  text-align: left;
   font-variant-numeric: tabular-nums;
 }
