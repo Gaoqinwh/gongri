@@ -1,6 +1,6 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-220858';
-import { buildStatementImage } from './wage-image.js?v=20261203-220858';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-220941';
+import { buildStatementImage } from './wage-image.js?v=20261203-220941';
 
 const APP_VERSION = '2.22.0';
 
@@ -3801,14 +3801,6 @@ function AboutSheet({ onClose }) {
         , _jsx('p', { className: "about-note", children: "数据只存在这台手机上，换手机前记得先「导出备份」。"
 
         })
-        , payEdit && (
-          _jsx(PaymentSheet, {
-            payment: payEdit,
-            onSave: savePayment,
-            onDelete: () => removePayment(payEdit),
-            onClose: () => setPayEdit(null),}
-          )
-        )
         , _jsx('div', { className: "detail-actions", children: 
           _jsx('button', { type: "button", className: "detail-btn", onClick: onClose, children: "知道了"
 
@@ -3956,6 +3948,14 @@ function ProjectDetailSheet({
               ]}, item.id)
             ))
           ]})
+        )
+        , payEdit && (
+          _jsx(PaymentSheet, {
+            payment: payEdit,
+            onSave: savePayment,
+            onDelete: () => removePayment(payEdit),
+            onClose: () => setPayEdit(null),}
+          )
         )
         , _jsxs('div', { className: "detail-actions", children: [
           _jsx('button', { type: "button", className: "detail-btn ghost" , onClick: onOpenWork, children: "在记工页查看"
