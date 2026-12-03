@@ -2185,7 +2185,7 @@ button.month-name:active { background: var(--fill); }
 
 .detail-list-row {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) 92px;
+  grid-template-columns: 96px minmax(0, 1fr) 92px;
   align-items: baseline;
   gap: 12px;
   padding: 7px 0;
@@ -2198,9 +2198,11 @@ button.month-name:active { background: var(--fill); }
 
 .detail-list-date {
   color: var(--muted);
-  font-size: 13.5px;
+  font-size: 12.5px;
   text-align: left;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .detail-list-kind {
   color: var(--ink);
