@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-180924';
-import { buildStatementImage } from './wage-image.js?v=20261203-180924';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-180955';
+import { buildStatementImage } from './wage-image.js?v=20261203-180955';
 
-const APP_VERSION = '2.14.6';
+const APP_VERSION = '2.14.7';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -3012,12 +3012,12 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
           , row(
             '工日',
             `${trim(allDays)} 个`,
-            rates.daily > 0 ? `日薪 ${yuan(rates.daily)}` : '未设日薪'
+            rates.daily > 0 ? `（日薪 ${yuan(rates.daily)}）` : '（未设日薪）'
           )
           , row(
             '加班',
             `${trim(allHours)} 小时`,
-            rates.daily > 0 ? `加班时薪 ${yuan(rates.otHourly)}` : ''
+            rates.daily > 0 ? `（加班时薪 ${yuan(rates.otHourly)}）` : ''
           )
         ]})
         , payList.length > 0 && (
