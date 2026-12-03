@@ -1819,14 +1819,14 @@ select:focus-visible {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 6px 2px 14px;
+  padding: 4px 2px 10px;
 }
 .detail-name {
   min-width: 0;
 }
 .detail-name b {
   display: block;
-  font-size: 17px;
+  font-size: 18.5px;
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: -0.01em;
@@ -1839,24 +1839,40 @@ select:focus-visible {
   line-height: 1.4;
 }
 .detail-rows {
-  margin-bottom: 2px;
+  margin-top: 2px;
+}
+.detail-section {
+  margin-top: 16px;
+}
+.detail-section:first-child {
+  margin-top: 6px;
+}
+.detail-section-title {
+  margin: 0 2px 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--muted);
 }
 .detail-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  padding: 9px 2px;
-  font-size: 14px;
+  gap: 16px;
+  padding: 10px 2px;
+  border-bottom: 1px solid var(--hairline);
 }
-.detail-row + .detail-row {
-  border-top: 1px solid var(--hairline);
+.detail-row:last-child {
+  border-bottom: 0;
 }
 .detail-row span {
+  font-size: 15px;
   color: var(--muted);
 }
 .detail-row b {
+  font-size: 16px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
 }
 .detail-total {
@@ -1864,19 +1880,28 @@ select:focus-visible {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 6px;
-  padding: 12px 2px 4px;
-  border-top: 1px solid var(--hairline);
+  margin-top: 18px;
+  padding: 16px 16px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(46, 107, 79, 0.1), rgba(46, 107, 79, 0.05));
+  border: 1px solid rgba(46, 107, 79, 0.1);
 }
 .detail-total span {
-  font-size: 13px;
+  font-size: 14px;
+  color: var(--ink-soft);
 }
 .detail-total b {
   color: var(--accent);
-  font-size: 24px;
-  font-weight: 700;
+  font-size: 26px;
+  font-weight: 800;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+}
+@media (prefers-color-scheme: dark) {
+  .detail-total {
+    background: rgba(124, 196, 160, 0.1);
+    border-color: rgba(124, 196, 160, 0.14);
+  }
 }
 .detail-actions {
   display: flex;
@@ -2118,100 +2143,6 @@ button.month-name:active { background: var(--fill); }
   margin: 6px 2px 0;
   font-size: 12.5px;
   color: var(--accent);
-}
-
-/* 我的：月度趋势 */
-.trend {
-  margin-top: 12px;
-  padding: 16px 18px 12px;
-}
-.trend-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.trend-title {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.trend-caption {
-  font-size: 12px;
-  color: var(--muted);
-}
-.trend-title b {
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-.trend-seg {
-  flex: none;
-}
-.trend-seg button {
-  height: 28px;
-  padding: 0 12px;
-  font-size: 12.5px;
-}
-.trend-bars {
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  margin-top: 14px;
-  height: 132px;
-}
-.trend-bar {
-  flex: 1 1 0;
-  min-width: 0;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 0;
-  background: none;
-}
-.trend-slot {
-  position: relative;
-  flex: 1;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-.trend-fill {
-  width: 100%;
-  max-width: 22px;
-  min-height: 0;
-  border-radius: 6px 6px 3px 3px;
-  background: linear-gradient(180deg, #3f8a66 0%, #2e6b4f 100%);
-  transition: height 0.42s cubic-bezier(0.22, 0.9, 0.3, 1);
-}
-.trend-bar.current .trend-fill {
-  background: linear-gradient(180deg, #2e6b4f 0%, #1f5a3f 100%);
-}
-.trend-value {
-  position: absolute;
-  bottom: calc(100% - 4px);
-  left: 50%;
-  transform: translateX(-50%);
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--accent);
-  white-space: nowrap;
-}
-.trend-label {
-  font-size: 10.5px;
-  color: var(--muted);
-  text-align: center;
-}
-.trend-bar.current .trend-label {
-  color: var(--accent);
-  font-weight: 700;
-}
-.trend-bar:active .trend-fill {
-  opacity: 0.75;
 }
 
 /* 项目详情：支账明细 */
