@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-220941';
-import { buildStatementImage } from './wage-image.js?v=20261203-220941';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-221835';
+import { buildStatementImage } from './wage-image.js?v=20261203-221835';
 
-const APP_VERSION = '2.22.0';
+const APP_VERSION = '2.23.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -404,6 +404,7 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [storageError, setStorageError] = useState(false);
   const [ledgerOpen, setLedgerOpen] = useState(false);
+  const [editingPayment, setEditingPayment] = useState(null);
   const [autoBackupAt, setAutoBackupAt] = useState(() => {
     try {
       const raw = JSON.parse(localStorage.getItem(AUTOBACKUP_KEY));
@@ -664,6 +665,19 @@ export default function App() {
     () => activeRecords.filter((record) => record.date.slice(0, 7) === monthKey).sort(newestFirst),
     [activeRecords, monthKey]
   );
+
+  // 这个月只有支账、没有出勤记录的日子
+  const onlyPaymentDays = useMemo(() => {
+    const withRecord = new Set(monthRecords.map((record) => record.date));
+    return (payments || [])
+      .filter(
+        (item) =>
+          item.projectId === activeProject.id &&
+          item.date.slice(0, 7) === monthKey &&
+          !withRecord.has(item.date)
+      )
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
+  }, [payments, monthRecords, activeProject.id, monthKey]);
 
   const calendarCells = useMemo(() => {
     const [year, monthNumber] = monthKey.split('-').map(Number);
@@ -1725,9 +1739,16 @@ export default function App() {
                       disabled: future,
                       onClick: () => {
                         if (record) setEditing(record);
+                        else if (dayPayments.length > 0) setEditingPayment(dayPayments[0]);
                         else openAdd(cell.key);
                       },
-                      'aria-label': `${cell.day}日${record ? '，已记，点开修改' : '，点一下记一笔'}`,
+                      'aria-label': `${cell.day}日${
+                        record
+                          ? '，已记，点开修改'
+                          : dayPayments.length > 0
+                            ? '，有支账，点开修改'
+                            : '，点一下记一笔'
+                      }`,
  children: [
                       record ? _jsx('span', { className: `cal-band ${bandTone}`, 'aria-hidden': "true",} ) : null
                       , _jsx('span', { className: "cal-num", children: 
@@ -1762,7 +1783,7 @@ export default function App() {
               })
             ]})
               , monthRecords.length > 0 ? (
-              _jsx('ul', { className: "rows", children: 
+              _jsxs('ul', { className: "rows", children: [
                 monthRecords.map((record) => (
                   _jsx('li', { children: 
                     _jsx(Row, {
@@ -1774,7 +1795,30 @@ export default function App() {
                     )
                   }, record.id)
                 ))
-              }, monthKey)
+                , onlyPaymentDays.map((item) => (
+                  _jsx('li', { children: 
+                    _jsxs('button', { type: "button", className: "row pay-row" , onClick: () => setEditingPayment(item), children: [
+                      _jsxs('span', { className: "cell-date", children: [
+                        fromISO(item.date).getDate(), "日"
+
+                      ]})
+                      , _jsx('span', { className: "cell-status", children: 
+                        _jsx('span', { className: "badge pay" , children: "支账"
+
+                        })
+                      })
+                      , _jsx('span', { className: "cell-days", children: "—"})
+                      , _jsx('span', { className: "cell-ot", children: "—"})
+                      , _jsx('span', { className: "cell-wage pay-money" , children: 
+                        `−${yuan(Number(item.amount) || 0)}`
+                      })
+                      , _jsx('span', { className: "cell-note", children: 
+                        kindLabel(item.kind) || '生活费'
+                      })
+                    ]})
+                  }, item.id)
+                ))
+              ]}, monthKey)
             ) : (
               _jsxs('div', { className: "empty", children: [
                 _jsx('span', { className: "empty-icon", 'aria-hidden': "true", children: "📒"
@@ -1941,6 +1985,24 @@ export default function App() {
         _jsx(ProjectSheet, { project: editingProject.project, canDelete: projectCount > 1, recordCount: editingProject.project
             ? records.filter((record) => record.projectId === editingProject.project.id).length
             : 0, onSave: saveProject, onDelete: deleteProject, onClose: () => setEditingProject(null),} )
+      )
+      , editingPayment && (
+        _jsx(PaymentSheet, {
+          payment: editingPayment,
+          onSave: (next) => {
+            setPayments((list) => [
+              ...list.filter((item) => item.id !== next.id),
+              { ...next, id: next.id || `pay-${Date.now().toString(36)}` },
+            ]);
+            setEditingPayment(null);
+          },
+          onDelete: () => {
+            if (!confirm('删除这笔支账？')) return;
+            setPayments((list) => list.filter((item) => item.id !== editingPayment.id));
+            setEditingPayment(null);
+          },
+          onClose: () => setEditingPayment(null),}
+        )
       )
       , ledgerOpen && (
         _jsx(LedgerSheet, {
