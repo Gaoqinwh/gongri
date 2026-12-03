@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-174407';
-import { buildStatementImage } from './wage-image.js?v=20261203-174407';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-174820';
+import { buildStatementImage } from './wage-image.js?v=20261203-174820';
 
-const APP_VERSION = '2.14.2';
+const APP_VERSION = '2.14.3';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -2959,14 +2959,23 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
     .filter((item) => Number(item.paid) > 0)
     .sort((a, b) => (a.date < b.date ? 1 : -1));
 
-  const row = (label, value) => _jsxs('div', { className: "detail-row", children: [
-    _jsx('span', { children: 
-      label
-    })
-    , _jsx('b', { children: 
-      value
-    })
-  ]}, label);
+  const row = (label, value, sub) => (
+    _jsxs('div', { className: "detail-row", children: [
+      _jsx('span', { className: "detail-row-label", children: 
+        label
+      })
+      , _jsxs('span', { className: "detail-row-amount", children: [
+        _jsx('b', { children: 
+          value
+        })
+        , sub && (
+          _jsx('em', { className: "detail-row-sub", children: 
+            sub
+          })
+        )
+      ]})
+    ]}, label)
+  );
 
   return (
     _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
@@ -2985,24 +2994,34 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
             active ? '在职' : '离职'
           })
         ]})
-        , _jsxs('div', { className: "detail-rows", children: [
+        , _jsxs('div', { className: "detail-total", children: [
+          _jsxs('div', { className: "detail-total-main", children: [
+            _jsx('span', { children: 
+              balance >= 0 ? '应得工资余额' : '支账'
+            })
+            , _jsx('b', { children: 
+              yuan(balance >= 0 ? balance : allPaid)
+            })
+          ]})
+          , _jsx('p', { className: "detail-total-sub", children: 
+            `总工资 ${yuan(allWage)}　·　支账 ${yuan(allPaid)}`
+          })
+        ]})
+        , _jsx('div', { className: "detail-rows", children: 
           _jsxs('section', { className: "detail-section", children: [
-            _jsx('p', { className: "detail-section-title", children: "工时"
+            _jsx('p', { className: "detail-section-title", children: "工时与单价"
 
             })
             , row('累计工日', `${trim(allDays)} 个`)
             , row('加班', `${trim(allHours)} 小时`)
-          ]})
-          , _jsxs('section', { className: "detail-section", children: [
-            _jsx('p', { className: "detail-section-title", children: "单价"
-
-            })
-            , row('日薪', rates.daily > 0 ? yuan(rates.daily) : '未设置')
-            , row('时薪', rates.daily > 0 ? yuan(rates.hourly) : '—')
-            , row('加班时薪', rates.daily > 0 ? yuan(rates.otHourly) : '—')
+            , row(
+              '日薪',
+              rates.daily > 0 ? yuan(rates.daily) : '未设置',
+              rates.daily > 0 ? `时薪 ${yuan(rates.hourly)} · 加班时薪 ${yuan(rates.otHourly)}` : ''
+            )
           ]})
 
-        ]})
+        })
         , payList.length > 0 && (
           _jsxs('div', { className: "detail-list", children: [
             _jsx('div', { className: "detail-list-head", children: 
@@ -3023,19 +3042,6 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
             ))
           ]})
         )
-        , _jsxs('div', { className: "detail-total", children: [
-          _jsxs('div', { className: "detail-total-main", children: [
-            _jsx('span', { children: 
-              balance >= 0 ? '应得工资余额' : '支账'
-            })
-            , _jsx('b', { children: 
-              yuan(balance >= 0 ? balance : allPaid)
-            })
-          ]})
-          , _jsx('p', { className: "detail-total-sub", children: 
-            `总工资 ${yuan(allWage)}　·　支账 ${yuan(allPaid)}`
-          })
-        ]})
         , _jsxs('div', { className: "detail-actions", children: [
           _jsx('button', { type: "button", className: "detail-btn ghost" , onClick: onOpenWork, children: "在记工页查看"
 
