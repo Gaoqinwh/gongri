@@ -2420,6 +2420,12 @@ button.detail-list-row:active {
   touch-action: pan-y;
 }
 
+/* 全部记录的日期：和项目名一样大、一样黑 */
+.ledger-date {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
 /* 全部记录：点一行展开详情 */
 .ledger-item { border-bottom: 1px solid var(--hairline); }
 .ledger-item:last-child { border-bottom: 0; }
