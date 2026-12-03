@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-184537';
-import { buildStatementImage } from './wage-image.js?v=20261203-184537';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-194246';
+import { buildStatementImage } from './wage-image.js?v=20261203-194246';
 
-const APP_VERSION = '2.15.3';
+const APP_VERSION = '2.16.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -12,6 +12,7 @@ const LIVING_KEY = 'gongri.migrate.living.v1';
 const APP_BUILD_KEY = 'gongri.web.build.v1';
 const MANUAL_KEY = 'gongri.inservice.v1';
 const PREIMPORT_KEY = 'gongri.preImport.v1';
+const STAGING_KEY = 'gongri.import.staging.v1';
 
 const pad = (value) => String(value).padStart(2, '0');
 const iso = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -22,6 +23,14 @@ const fromISO = (text) => {
 const todayISO = () => iso(new Date());
 
 const round2 = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+
+/// 余额展示：负的不是「支账」，是超支，要显示超了多少。
+const balanceView = (wage, paid, positiveLabel) => {
+  const balance = round2(wage - paid);
+  return balance < 0
+    ? { label: '超支', value: round2(-balance), negative: true }
+    : { label: positiveLabel, value: balance, negative: false };
+};
 /// 2.5 记成 "2.5"，2 记成 "2"。
 const trim = (value) => String(round2(value));
 
@@ -328,6 +337,7 @@ export default function App() {
   const [tab, setTab] = useState('work');
   const [aboutOpen, setAboutOpen] = useState(false);
   const [toast, setToast] = useState(null);
+  const [storageError, setStorageError] = useState(false);
   const toastTimer = useRef(null);
   const showToast = (text, action, label, duration) => {
     setToast({ text, action, label });
@@ -383,6 +393,9 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.removeItem('gongri.viewmode.v1');
+      localStorage.removeItem('gongri.import.2026-07-md.v1');
+      localStorage.removeItem('gongri.import.changqing74.v1');
+      localStorage.removeItem(STAGING_KEY);
     } catch (error) {}
   }, []);
 
@@ -490,17 +503,25 @@ export default function App() {
   useEffect(() => {
     try {
       localStorage.setItem(KEY, JSON.stringify(records));
-    } catch (error) {}
+    } catch (error) {
+      setStorageError(true);
+    }
   }, [records]);
 
   useEffect(() => {
     try {
       localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
-    } catch (error) {}
+    } catch (error) {
+      setStorageError(true);
+    }
   }, [projects]);
 
   useEffect(() => {
-    localStorage.setItem(ACTIVE_KEY, activeId);
+    try {
+      localStorage.setItem(ACTIVE_KEY, activeId);
+    } catch (error) {
+      setStorageError(true);
+    }
   }, [activeId]);
 
   const activeProject = projects.find((project) => project.id === activeId) || projects[0];
@@ -569,6 +590,7 @@ export default function App() {
   // 支账 = 本月发出去的工资 + 生活费，一起算。
   const totalPaid = monthRecords.reduce((sum, record) => sum + (Number(record.paid) || 0), 0);
   const monthBalance = round2(totalWage - totalPaid);
+  const monthView = balanceView(totalWage, totalPaid, '本月应得余额');
 
   const viewingMonth = `${cursor.y}-${pad(cursor.m + 1)}`;
   const todayMonth = monthOf(now);
@@ -712,74 +734,133 @@ export default function App() {
     const file = input.files && input.files[0];
     input.value = '';
     if (!file) return;
+
+    let data = null;
     try {
-      const data = JSON.parse(await file.text());
-      if (!data || !Array.isArray(data.projects) || !Array.isArray(data.records)) {
-        throw new Error('bad file');
+      data = JSON.parse(await file.text());
+    } catch (error) {
+      alert('这个文件不是 JSON，换一个再试。');
+      return;
+    }
+    if (!data || !Array.isArray(data.projects) || !Array.isArray(data.records)) {
+      alert('这个文件里没有「记工」的项目和记录。');
+      return;
+    }
+
+    const timeOk = (value) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+    // 日期要能原样还原，2026-02-31 这种不认
+    const dateOk = (value) =>
+      typeof value === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+      iso(fromISO(value)) === value;
+
+    // 项目：id 去重，金额和工时必须是有限数
+    const seenProjectIds = new Set();
+    const nextProjects = [];
+    data.projects.forEach((raw, index) => {
+      const project = normalizeProject(raw, index);
+      if (!Number.isFinite(project.daily) || project.daily < 0) project.daily = 0;
+      if (!Number.isFinite(project.normHours) || project.normHours <= 0) {
+        project.normHours = DEFAULT_NORM_HOURS;
       }
-      const nextProjects = data.projects.map(normalizeProject);
-      if (nextProjects.length === 0) throw new Error('no project');
-      const ids = new Set(nextProjects.map((project) => project.id));
-      const firstId = nextProjects[0].id;
-      // 逐条校验：日期、状态、工日、备注、金额、加班都归一化，重复 id 换新
-      const seenIds = new Set();
-      const nextRecords = [];
-      for (const raw of data.records) {
-        if (!raw || typeof raw.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.date)) continue;
-        const status = raw.status === 'rest' || raw.status === 'leave' ? raw.status : 'work';
-        const days = status === 'work' ? Math.min(1, Math.max(0, Number(raw.days) || 0)) : 0;
-        const rawHalf =
-          raw.half === 'am' || raw.half === 'pm'
-            ? raw.half
-            : raw.note === 'am' || raw.note === 'pm'
-              ? raw.note
-              : null;
-        const rawKind = KIND_LABELS[raw.kind] ? raw.kind : '';
-        const note = rawKind || (raw.note === 'living' || raw.note === 'wage' ? 'living' : '');
-        const projectId = ids.has(raw.projectId) ? raw.projectId : firstId;
-        // 加班时间必须是 HH:MM，坏一条就会让工资变成 NaN
-        const timeOk = (value) =>
-          typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
-        const overtime =
-          raw.overtime && timeOk(raw.overtime.start) && timeOk(raw.overtime.end)
-            ? { start: raw.overtime.start, end: raw.overtime.end }
-            : null;
-        const id =
-          typeof raw.id === 'string' && raw.id && !seenIds.has(raw.id)
-            ? raw.id
-            : `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-        seenIds.add(id);
-        nextRecords.push({
-          id,
-          projectId,
-          date: raw.date,
-          status,
-          days,
-          half: rawHalf,
-          kind: note,
-          note: '',
-          paid: Math.max(0, Number(raw.paid) || 0),
-          overtime,
-          daily: Number(raw.daily) > 0 ? Number(raw.daily) : undefined,
-          otHourly:
-            raw.otHourly === 0 || Number(raw.otHourly) > 0 ? Number(raw.otHourly) : undefined,
-        });
+      if (!Number.isFinite(project.otHours) || project.otHours <= 0) {
+        project.otHours = DEFAULT_OT_HOURS;
       }
-      if (
-        !confirm(
-          `导入「${file.name}」？\n会覆盖当前 ${projects.length} 个项目、${records.length} 条记录，不能撤销。`
-        )
-      ) {
+      let id = project.id;
+      let guard = 1;
+      while (seenProjectIds.has(id)) {
+        id = `${project.id}-${guard}`;
+        guard += 1;
+      }
+      seenProjectIds.add(id);
+      nextProjects.push({ ...project, id });
+    });
+    if (nextProjects.length === 0) {
+      alert('这个文件里没有项目，没法导入。');
+      return;
+    }
+    const ids = new Set(nextProjects.map((project) => project.id));
+    const firstId = nextProjects[0].id;
+
+    const seenIds = new Set();
+    const nextRecords = [];
+    let skipped = 0;
+    data.records.forEach((raw) => {
+      if (!raw || !dateOk(raw.date)) {
+        skipped += 1;
         return;
       }
+      const status = raw.status === 'rest' || raw.status === 'leave' ? raw.status : 'work';
+      const days = status === 'work' ? Math.min(1, Math.max(0, Number(raw.days) || 0)) : 0;
+      const rawHalf =
+        raw.half === 'am' || raw.half === 'pm'
+          ? raw.half
+          : raw.note === 'am' || raw.note === 'pm'
+            ? raw.note
+            : null;
+      const rawKind = KIND_LABELS[raw.kind] ? raw.kind : '';
+      const kind = rawKind || (raw.note === 'living' || raw.note === 'wage' ? 'living' : '');
+      const projectId = ids.has(raw.projectId) ? raw.projectId : firstId;
+      const overtime =
+        raw.overtime && timeOk(raw.overtime.start) && timeOk(raw.overtime.end)
+          ? { start: raw.overtime.start, end: raw.overtime.end }
+          : null;
+      const paidRaw = Number(raw.paid);
+      const paid = Number.isFinite(paidRaw) && paidRaw > 0 ? round2(paidRaw) : 0;
+      const id =
+        typeof raw.id === 'string' && raw.id && !seenIds.has(raw.id)
+          ? raw.id
+          : `r-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      seenIds.add(id);
+      nextRecords.push({
+        id,
+        projectId,
+        date: raw.date,
+        status,
+        days,
+        half: rawHalf,
+        kind,
+        note: '',
+        paid,
+        overtime,
+        daily:
+          Number.isFinite(Number(raw.daily)) && Number(raw.daily) > 0 ? Number(raw.daily) : undefined,
+        otHourly:
+          raw.otHourly === 0 || (Number.isFinite(Number(raw.otHourly)) && Number(raw.otHourly) > 0)
+            ? Number(raw.otHourly)
+            : undefined,
+      });
+    });
+    if (nextRecords.length === 0) {
+      alert('这个文件里没有可用的记录。');
+      return;
+    }
+
+    const skippedText = skipped > 0 ? `\n（有 ${skipped} 条日期或金额不对，已跳过）` : '';
+    if (
+      !confirm(
+        `导入「${file.name}」？\n会覆盖当前 ${projects.length} 个项目、${records.length} 条记录。\n导入后 30 秒内可以撤销。${skippedText}`
+      )
+    ) {
+      return;
+    }
+
+    // 先写快照和暂存，全部写成功再切换正式数据
+    try {
       localStorage.setItem(PREIMPORT_KEY, JSON.stringify({ projects, records }));
+      localStorage.setItem(
+        STAGING_KEY,
+        JSON.stringify({ projects: nextProjects, records: nextRecords, activeId: firstId })
+      );
       localStorage.setItem(PROJECTS_KEY, JSON.stringify(nextProjects));
       localStorage.setItem(KEY, JSON.stringify(nextRecords));
       localStorage.setItem(ACTIVE_KEY, firstId);
-      location.reload();
-    } catch (e9) {
-      alert('这个文件不是「记工」导出的数据，换一个再试。');
+      localStorage.removeItem(STAGING_KEY);
+    } catch (error) {
+      alert('手机存储空间不足或不允许写入，导入没有完成，原来的数据还在。请先导出一份备份。');
+      return;
     }
+    location.reload();
   };
 
   /// 「记一笔」永远按实际时间带上今天的日期（翻到别的月份也一样）。
@@ -802,6 +883,7 @@ export default function App() {
 
   /// 批量补记保存：同一项目同一天只留一条。
   const saveBatch = (list) => {
+    const before = records;
     if (list.length > 0) {
       // 补记的记录也带上当时的费率快照，改日薪时不会被回头改掉
       const batchRates = projectRates(projects.find((project) => project.id === activeProject.id));
@@ -825,6 +907,17 @@ export default function App() {
       setCursor({ y: year, m: month - 1 });
     }
     setBatch(null);
+    if (list.length > 0) {
+      showToast(
+        `已补 ${list.length} 天`,
+        () => {
+          setRecords(before);
+          hideToast();
+        },
+        '撤销',
+        8000
+      );
+    }
   };
 
   /// 生成当前项目、当前月份的工资单图片。
@@ -1040,8 +1133,8 @@ export default function App() {
         totals: {
           wage: yuan(allWage),
           paid: yuan(allPaid),
-          balance: yuan(balance >= 0 ? Math.abs(balance) : Math.abs(allPaid)),
-          balanceLabel: balance >= 0 ? '工资余额' : '支账',
+          balance: yuan(Math.abs(balance)),
+          balanceLabel: balance >= 0 ? '工资余额' : '超支',
           negative: balance < 0,
         },
       });
@@ -1069,8 +1162,8 @@ export default function App() {
               periodPaid: yuan(grandPeriodPaid),
               wage: yuan(grandWage),
               paid: yuan(grandPaid),
-              balance: yuan(grandBalance >= 0 ? Math.abs(grandBalance) : Math.abs(grandPaid)),
-              balanceLabel: grandBalance >= 0 ? '合计余额' : '支账',
+              balance: yuan(Math.abs(grandBalance)),
+              balanceLabel: grandBalance >= 0 ? '合计余额' : '超支',
               negative: grandBalance < 0,
             }
           : null,
@@ -1125,7 +1218,7 @@ export default function App() {
       try {
         localStorage.removeItem(PREIMPORT_KEY);
       } catch (error) {}
-    }, 9000);
+    }, 30000);
     return () => clearTimeout(importTimer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1248,10 +1341,10 @@ export default function App() {
               ]})
               , _jsxs('div', { className: "stats-balance", children: [
                 _jsx('span', { children: 
-                  monthBalance >= 0 ? '本月应得余额' : '本月支账'
+                  monthView.label
                 })
                 , _jsx('b', { children: 
-                  yuan(monthBalance >= 0 ? monthBalance : totalPaid)
+                  yuan(monthView.value)
                 })
               ]})
             ]})
@@ -1428,8 +1521,13 @@ export default function App() {
 
         ]})
       ]})
+      , storageError && (
+        _jsx('button', { type: "button", className: "storage-alert", onClick: () => setExporting(true), children: "本地保存失败，请立即导出一份备份"
+
+        })
+      )
       , toast && (
-        _jsxs('div', { className: "undo-toast", children: [
+        _jsxs('div', { className: "undo-toast", role: "status", 'aria-live': "polite", children: [
           _jsx('span', { children: 
             toast.text
           })
@@ -1504,7 +1602,7 @@ function HomeSummary({ projects, records, yearStart, yearEnd }) {
   // 应得 = 本年度工资 − 支账（已发的生活费）。
   const balance = round2(totalWage - totalPaid);
   const negative = balance < 0;
-  const shownValue = Math.abs(negative ? totalPaid : balance);
+  const shownValue = Math.abs(balance);
   const animatedValue = useAnimatedNumber(shownValue, 'homesum');
   const shownText = moneyFmt.format(animatedValue);
   const shownSize = Math.min(60, Math.floor(535 / Math.max(shownText.length, 1)));
@@ -1512,7 +1610,7 @@ function HomeSummary({ projects, records, yearStart, yearEnd }) {
   return (
     _jsxs('section', { className: "summary homesum" , children: [
       _jsx('p', { className: "summary-label", children: 
-        negative ? '支账' : '本年度总应得余额'
+        negative ? '本年度超支' : '本年度总应得余额'
       })
       , _jsx('div', { className: "summary-number", children: 
         _jsxs('b', { style: { fontSize: `min(14vw, ${shownSize}px)` }, children: [
@@ -1740,7 +1838,8 @@ function ProjectCard({ project, records, onOpen, onEdit, onMenu, active, showSta
   const allPaid = own.reduce((sum, record) => sum + (Number(record.paid) || 0), 0);
   const balance = round2(allWage - allPaid);
   // 余额为负时不再显示「多付工资」，改为显示这段时间的支账（已发）总额。
-  const targetBalance = balance >= 0 ? Math.abs(balance) : Math.abs(allPaid);
+  const cardView = balanceView(allWage, allPaid, '应得工资余额');
+  const targetBalance = cardView.value;
   const animatedBalance = useAnimatedNumber(targetBalance, `card-${project.id}`);
   const displayText = moneyFmt.format(animatedBalance);
   const targetText = moneyFmt.format(targetBalance);
@@ -1769,7 +1868,7 @@ function ProjectCard({ project, records, onOpen, onEdit, onMenu, active, showSta
       ]})
       , _jsx('div', { className: "summary-divider", 'aria-hidden': "true",} )
       , _jsx('p', { className: "summary-label", children: 
-        balance >= 0 ? '应得工资余额' : '支账'
+        cardView.label
       })
       , _jsx('div', { className: "summary-number", children: 
         _jsxs('b', { style: { fontSize: `min(14vw, ${displaySize}px)` }, children: [
@@ -1882,10 +1981,20 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
   const isPayment = Boolean(note);
   const paid = Math.max(0, Number(paidText) || 0);
   const hours = overtime ? overtimeHours({ start, end }) : 0;
-  const wage = days * daily + hours * otHourly;
+  // 编辑旧记录：用这条记录当时的费率预览，别拿现在的日薪糊弄自己
+  const previewDaily =
+    Number.isFinite(Number(record.daily)) && record.daily !== undefined ? Number(record.daily) : daily;
+  const previewOt =
+    record.otHourly === 0 || (Number.isFinite(Number(record.otHourly)) && Number(record.otHourly) > 0)
+      ? Number(record.otHourly)
+      : otHourly;
+  const wage = days * previewDaily + hours * previewOt;
+  const overtimeIssue =
+    !overtime ? '' : hours > 16 ? 'over' : hours === 0 ? 'zero' : '';
   const valid =
     Boolean(date) &&
     (!overtime || (Boolean(start) && Boolean(end))) &&
+    overtimeIssue !== 'zero' &&
     (!isPayment || paid > 0);
   const collision = records.find(
     (item) =>
@@ -1918,6 +2027,9 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
   const submit = (event) => {
     event.preventDefault();
     if (!valid) return;
+    if (overtimeIssue === 'over' && !confirm(`加班 ${trim(hours)} 小时，是不是把时间填反了？继续保存？`)) {
+      return;
+    }
     if (collision && !confirm('这一天已有记录，保存会覆盖原来那条。继续？')) return;
     onSave({
       id: record.id || `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -1957,6 +2069,11 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
         , missingDays.length > 0 && (
           _jsx('p', { className: "sheet-note", children: 
             `前面还有 ${missingDays.length} 天没记：${describeMissingDays(missingDays)}`
+          })
+        )
+        , overtimeIssue === 'zero' && (
+          _jsx('p', { className: "sheet-note", children: "加班时长为 0，请检查时段或关掉「加班」。"
+
           })
         )
         , _jsxs('div', { className: "group", children: [
@@ -2139,7 +2256,7 @@ function ProjectSheet({ project, canDelete, recordCount, onSave, onDelete, onClo
     event.preventDefault();
     if (!valid) return;
     if (dailyValue <= 0 && recordCount > 0) {
-      if (!confirm(`日薪是 0，保存后「${project ? project.name || '这个项目' : '这个项目'}」的工资都会算成 0。还要保存吗？`)) {
+      if (!confirm(`日薪是 0，「${project ? project.name || '这个项目' : '这个项目'}」以后新记的工工资会是 0（旧记录不受影响）。还要保存吗？`)) {
         return;
       }
     }
@@ -2225,7 +2342,7 @@ function ProjectSheet({ project, canDelete, recordCount, onSave, onDelete, onClo
         , _jsx('p', { className: "caption", children: 
           `时薪 = 日薪 ÷ 正常工时（${trim(normValue)} 小时），加班时薪 = 日薪 ÷ 加班折算（${trim(
             otValue
-          )} 小时，加班 ${trim(otValue)} 小时算一个工日）。改日薪或这两个小时数，上面两个时薪和所有月份的工资都会跟着重算。`
+          )} 小时，加班 ${trim(otValue)} 小时算一个工日）。改日薪或这两个小时数只影响以后新记的工；已经记过的按当时的日薪算，不会变。`
         })
         , !isNew && canDelete && (
           _jsx('button', { type: "button", className: "remove", onClick: askDelete, children: "删除项目"
@@ -2769,12 +2886,12 @@ function BatchSheet({ projectId, projectName, defaultStart, defaultEnd, records,
     [records, projectId]
   );
 
-  // 只有收款（生活费）的那天永远不覆盖，免得不小心把金额抹掉。
+  // 任何带支账（生活费/借支/罚款/结清）的日期都不覆盖，免得不小心把金额抹掉。
   const paymentDays = useMemo(
     () =>
       new Set(
         records
-          .filter((record) => record.projectId === projectId && isPaymentOnly(record))
+          .filter((record) => record.projectId === projectId && Number(record.paid) > 0)
           .map((record) => record.date)
       ),
     [records, projectId]
@@ -2952,6 +3069,7 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
   const allDays = own.reduce((sum, record) => sum + (Number(record.days) || 0), 0);
   const allHours = own.reduce((sum, record) => sum + overtimeHours(record.overtime), 0);
   const balance = round2(allWage - allPaid);
+  const detailView = balanceView(allWage, allPaid, '应得工资余额');
   const { main, sub } = splitProjectName(project.name);
 
   // 支账明细：谁、哪天、什么类型、多少钱，新的在上
@@ -2995,10 +3113,10 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
         , _jsxs('div', { className: "detail-total", children: [
           _jsxs('div', { className: "detail-total-main", children: [
             _jsx('span', { children: 
-              balance >= 0 ? '应得工资余额' : '支账'
+              detailView.label
             })
             , _jsx('b', { children: 
-              yuan(balance >= 0 ? balance : allPaid)
+              yuan(detailView.value)
             })
           ]})
           , _jsx('p', { className: "detail-total-sub", children: 
