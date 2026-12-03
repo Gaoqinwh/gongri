@@ -1086,6 +1086,14 @@ select:focus-visible {
 }
 
 /* 离职：橙色标签，和上班/休息区分开 */
+.badge.pay {
+  background: rgba(209, 154, 31, 0.16);
+  color: #a97a12;
+}
+.cell-wage.pay-money {
+  color: #d19a1f;
+  font-weight: 700;
+}
 .badge.leave { color: var(--muted); background: var(--fill); }
 .select-wrap.leave { color: var(--muted); }
 .select-wrap.leave select { color: var(--muted); background: var(--fill); }
@@ -2426,25 +2434,35 @@ button.ledger-row {
 }
 button.ledger-row:active { opacity: 0.65; }
 .ledger-detail {
-  margin: 0 0 10px 0;
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: var(--fill);
+  position: relative;
+  margin: 0 0 12px 98px;
+  padding: 2px 0 2px 14px;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
+}
+.ledger-detail::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent-soft);
 }
 .ledger-detail-row {
   display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-columns: 56px minmax(0, 1fr);
   align-items: baseline;
-  gap: 8px;
+  gap: 10px;
   font-size: 12.5px;
 }
-.ledger-detail-row span { color: var(--muted); }
+.ledger-detail-row span { color: var(--muted); font-size: 12px; }
 .ledger-detail-row b {
   text-align: left;
   font-weight: 600;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 .ledger-detail-row.rest b { color: var(--muted); }
