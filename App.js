@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-194246';
-import { buildStatementImage } from './wage-image.js?v=20261203-194246';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-200156';
+import { buildStatementImage } from './wage-image.js?v=20261203-200156';
 
-const APP_VERSION = '2.16.0';
+const APP_VERSION = '2.17.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -11,6 +11,7 @@ const RATES_KEY = 'gongri.rates.v1';
 const LIVING_KEY = 'gongri.migrate.living.v1';
 const APP_BUILD_KEY = 'gongri.web.build.v1';
 const MANUAL_KEY = 'gongri.inservice.v1';
+const PAYMENTS_KEY = 'gongri.payments.v1';
 const PREIMPORT_KEY = 'gongri.preImport.v1';
 const STAGING_KEY = 'gongri.import.staging.v1';
 
@@ -23,6 +24,19 @@ const fromISO = (text) => {
 const todayISO = () => iso(new Date());
 
 const round2 = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+
+/// 支账：按项目 / 日期区间取，金额求和。
+const pickPayments = (payments, projectId, start, end) =>
+  (payments || []).filter(
+    (item) =>
+      item.projectId === projectId &&
+      (!start || item.date >= start) &&
+      (!end || item.date <= end)
+  );
+const sumPayments = (list) =>
+  round2((list || []).reduce((sum, item) => sum + (Number(item.amount) || 0), 0));
+const paymentsOnDate = (payments, projectId, date) =>
+  (payments || []).filter((item) => item.projectId === projectId && item.date === date);
 
 /// 余额展示：负的不是「支账」，是超支，要显示超了多少。
 const balanceView = (wage, paid, positiveLabel) => {
@@ -184,6 +198,16 @@ function normalizeProject(project, index) {
   };
 }
 
+function readPayments() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PAYMENTS_KEY));
+    if (Array.isArray(saved)) {
+      return saved.filter((item) => item && typeof item.date === 'string');
+    }
+  } catch (error) {}
+  return null;
+}
+
 function readRecords() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
@@ -274,7 +298,45 @@ function loadInitialData() {
     // 隐私模式 / 配额满：先照常跑，不白屏
   }
 
-  return { projects, records: withRates, activeId };
+  // 支账从记录里拆出来：一条记录一个 paid → 一条独立支账
+  let payments = readPayments();
+  let split = false;
+  let finalRecords = withRates;
+  if (payments === null) {
+    payments = [];
+    split = true;
+    finalRecords = withRates.map((record) => {
+      const amount = Number(record.paid) || 0;
+      if (amount <= 0) {
+        return record.paid || record.kind ? { ...record, paid: 0, kind: '' } : record;
+      }
+      payments.push({
+        id: `pay-${record.id}`,
+        projectId: record.projectId,
+        date: record.date,
+        kind: recordKind(record) || 'living',
+        amount: round2(amount),
+        createdAt: record.date,
+      });
+      return { ...record, paid: 0, kind: '' };
+    });
+  }
+
+  try {
+    if (split) {
+      localStorage.setItem(PAYMENTS_KEY, JSON.stringify(payments));
+      localStorage.setItem(KEY, JSON.stringify(finalRecords));
+    }
+    if (!migrated || stamped) {
+      localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+    }
+    if (stamped || rateStamped) localStorage.setItem(KEY, JSON.stringify(finalRecords));
+    localStorage.setItem(ACTIVE_KEY, activeId);
+  } catch (e8) {
+    // 隐私模式 / 配额满：先照常跑，不白屏
+  }
+
+  return { projects, records: finalRecords, payments, activeId };
 }
 
 /// 发工资、生活费统一成生活费：旧记录的 note 一次性改掉。
@@ -329,6 +391,7 @@ function missingDays(records, projectId, monthKey, beforeISO) {
 export default function App() {
   const [projects, setProjects] = useState(BOOT.projects);
   const [records, setRecords] = useState(BOOT.records);
+  const [payments, setPayments] = useState(BOOT.payments || []);
   const [activeId, setActiveId] = useState(BOOT.activeId);
   const [cursor, setCursor] = useState(() => {
     const now = new Date();
@@ -510,6 +573,14 @@ export default function App() {
 
   useEffect(() => {
     try {
+      localStorage.setItem(PAYMENTS_KEY, JSON.stringify(payments));
+    } catch (error) {
+      setStorageError(true);
+    }
+  }, [payments]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
     } catch (error) {
       setStorageError(true);
@@ -587,8 +658,14 @@ export default function App() {
     (sum, record) => sum + recordWage(record, rates.daily, rates.otHourly),
     0
   );
-  // 支账 = 本月发出去的工资 + 生活费，一起算。
-  const totalPaid = monthRecords.reduce((sum, record) => sum + (Number(record.paid) || 0), 0);
+  // 支账独立成流水：只算这个项目、这个月发生的支账
+  const monthPayments = pickPayments(
+    payments,
+    activeProject ? activeProject.id : '',
+    `${monthKey}-01`,
+    `${monthKey}-31`
+  );
+  const totalPaid = sumPayments(monthPayments);
   const monthBalance = round2(totalWage - totalPaid);
   const monthView = balanceView(totalWage, totalPaid, '本月应得余额');
 
@@ -602,7 +679,7 @@ export default function App() {
 
   const backToNow = () => setCursor({ y: now.getFullYear(), m: now.getMonth() });
 
-  const save = (record) => {
+  const save = (record, payment) => {
     // 记下这条记录当时的费率，以后改日薪不会回头改旧账
     const ownProject = projects.find((item) => item.id === record.projectId);
     const ownRates = projectRates(ownProject);
@@ -625,6 +702,14 @@ export default function App() {
       ),
       nextRecord,
     ]);
+    if (payment && payment.amount > 0) {
+      const entry = {
+        ...payment,
+        id: payment.id || `pay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+        createdAt: todayISO(),
+      };
+      setPayments((list) => [...list.filter((item) => item.id !== entry.id), entry]);
+    }
     const [y, m] = record.date.split('-').map(Number);
     setCursor({ y, m: m - 1 });
     setEditing(null);
@@ -648,6 +733,7 @@ export default function App() {
       if (!snapshot || !Array.isArray(snapshot.projects)) return;
       localStorage.setItem(PROJECTS_KEY, JSON.stringify(snapshot.projects));
       localStorage.setItem(KEY, JSON.stringify(snapshot.records));
+      localStorage.setItem(PAYMENTS_KEY, JSON.stringify(snapshot.payments || []));
       localStorage.removeItem(PREIMPORT_KEY);
       location.reload();
     } catch (error) {}
@@ -716,6 +802,7 @@ export default function App() {
       exportedAt: new Date().toISOString(),
       projects,
       records,
+      payments,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const result = await saveFile(blob, `记工数据_${todayISO()}.json`, 'application/json');
@@ -836,10 +923,49 @@ export default function App() {
       return;
     }
 
+    // 支账：新版备份直接带 payments；老备份把 records 里的 paid 拆出来
+    const seenPaymentIds = new Set();
+    const nextPayments = [];
+    const pushPayment = (raw, index) => {
+      if (!raw || !dateOk(raw.date)) return;
+      const amount = Number(raw.amount);
+      if (!Number.isFinite(amount) || amount <= 0) return;
+      const projectId = ids.has(raw.projectId) ? raw.projectId : firstId;
+      let id = typeof raw.id === 'string' && raw.id ? raw.id : `pay-${index}`;
+      while (seenPaymentIds.has(id)) id = `${id}-${seenPaymentIds.size}`;
+      seenPaymentIds.add(id);
+      nextPayments.push({
+        id,
+        projectId,
+        date: raw.date,
+        kind: KIND_LABELS[raw.kind] ? raw.kind : 'living',
+        amount: round2(amount),
+        createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : raw.date,
+      });
+    };
+    if (Array.isArray(data.payments)) {
+      data.payments.forEach(pushPayment);
+    } else {
+      data.records.forEach((raw, index) => {
+        if (!raw || !(Number(raw.paid) > 0)) return;
+        pushPayment(
+          {
+            id: `pay-${raw.id || index}`,
+            projectId: raw.projectId,
+            date: raw.date,
+            kind: KIND_LABELS[raw.kind] ? raw.kind : 'living',
+            amount: raw.paid,
+            createdAt: raw.date,
+          },
+          index
+        );
+      });
+    }
+
     const skippedText = skipped > 0 ? `\n（有 ${skipped} 条日期或金额不对，已跳过）` : '';
     if (
       !confirm(
-        `导入「${file.name}」？\n会覆盖当前 ${projects.length} 个项目、${records.length} 条记录。\n导入后 30 秒内可以撤销。${skippedText}`
+        `导入「${file.name}」？\n会覆盖当前 ${projects.length} 个项目、${records.length} 条记录、${payments.length} 笔支账。\n导入后 30 秒内可以撤销。${skippedText}`
       )
     ) {
       return;
@@ -847,13 +973,19 @@ export default function App() {
 
     // 先写快照和暂存，全部写成功再切换正式数据
     try {
-      localStorage.setItem(PREIMPORT_KEY, JSON.stringify({ projects, records }));
+      localStorage.setItem(PREIMPORT_KEY, JSON.stringify({ projects, records, payments }));
       localStorage.setItem(
         STAGING_KEY,
-        JSON.stringify({ projects: nextProjects, records: nextRecords, activeId: firstId })
+        JSON.stringify({
+          projects: nextProjects,
+          records: nextRecords,
+          payments: nextPayments,
+          activeId: firstId,
+        })
       );
       localStorage.setItem(PROJECTS_KEY, JSON.stringify(nextProjects));
       localStorage.setItem(KEY, JSON.stringify(nextRecords));
+      localStorage.setItem(PAYMENTS_KEY, JSON.stringify(nextPayments));
       localStorage.setItem(ACTIVE_KEY, firstId);
       localStorage.removeItem(STAGING_KEY);
     } catch (error) {
@@ -934,7 +1066,7 @@ export default function App() {
       const wage = round2(
         picked.reduce((sum, record) => sum + recordWage(record, rates.daily, rates.otHourly), 0)
       );
-      const paid = round2(picked.reduce((sum, record) => sum + (Number(record.paid) || 0), 0));
+      const paid = sumPayments(pickPayments(payments, project.id, start, end));
       const days = round2(picked.reduce((sum, record) => sum + (Number(record.days) || 0), 0));
       const hours = round2(
         picked.reduce((sum, record) => sum + overtimeHours(record.overtime), 0)
@@ -942,7 +1074,7 @@ export default function App() {
       const allWage = round2(
         own.reduce((sum, record) => sum + recordWage(record, rates.daily, rates.otHourly), 0)
       );
-      const allPaid = round2(own.reduce((sum, record) => sum + (Number(record.paid) || 0), 0));
+      const allPaid = sumPayments(pickPayments(payments, project.id));
       sections.push({
         name: project.name || '未命名项目',
         days,
@@ -1017,14 +1149,15 @@ export default function App() {
         (sum, record) => sum + recordWage(record, projectRate.daily, projectRate.otHourly),
         0
       );
-      const paid = picked.reduce((sum, record) => sum + (Number(record.paid) || 0), 0);
+      const pickedPayments = pickPayments(payments, project.id, start, end);
+      const paid = sumPayments(pickedPayments);
 
       const own = records.filter((record) => record.projectId === project.id);
       const allWage = own.reduce(
         (sum, record) => sum + recordWage(record, projectRate.daily, projectRate.otHourly),
         0
       );
-      const allPaid = own.reduce((sum, record) => sum + (Number(record.paid) || 0), 0);
+      const allPaid = sumPayments(pickPayments(payments, project.id));
       const balance = round2(allWage - allPaid);
       grandWage += allWage;
       grandPaid += allPaid;
@@ -1065,7 +1198,10 @@ export default function App() {
             : '',
           wage: yuan(recordWage(record, projectRate.daily, projectRate.otHourly)),
           note,
-          paid: Number(record.paid) > 0 ? yuan(Number(record.paid)) : '',
+          paid: (() => {
+            const dayPayments = paymentsOnDate(payments, record.projectId, record.date);
+            return dayPayments.length > 0 ? yuan(sumPayments(dayPayments)) : '';
+          })(),
         };
       };
 
@@ -1084,7 +1220,9 @@ export default function App() {
             (sum, record) => sum + recordWage(record, projectRate.daily, projectRate.otHourly),
             0
           );
-          const mPaid = list.reduce((sum, record) => sum + (Number(record.paid) || 0), 0);
+          const mPaid = sumPayments(
+            pickPayments(payments, project.id, `${key}-01`, `${key}-31`)
+          );
           const mDays = list.reduce((sum, record) => sum + (Number(record.days) || 0), 0);
           const mHours = list.reduce(
             (sum, record) => sum + overtimeHours(record.overtime),
@@ -1429,7 +1567,13 @@ export default function App() {
               _jsx('ul', { className: "rows", children: 
                 monthRecords.map((record) => (
                   _jsx('li', { children: 
-                    _jsx(Row, { record: record, daily: rates.daily, otHourly: rates.otHourly, onOpen: () => setEditing(record),} )
+                    _jsx(Row, {
+                      record: record,
+                      daily: rates.daily,
+                      otHourly: rates.otHourly,
+                      dayPayments: paymentsOnDate(payments, record.projectId, record.date),
+                      onOpen: () => setEditing(record),}
+                    )
                   }, record.id)
                 ))
               }, monthKey)
@@ -1453,11 +1597,25 @@ export default function App() {
         ]})
       ) : (
         _jsxs(_Fragment, { children: [
-          _jsx(HomeSummary, { projects: projects, records: records, yearStart: lunarRange.start, yearEnd: lunarRange.end,} )
+          _jsx(HomeSummary, {
+            projects: projects,
+            records: records,
+            payments: payments,
+            yearStart: lunarRange.start,
+            yearEnd: lunarRange.end,}
+          )
           , _jsxs('div', { className: "cards", children: [
             projects.map((project) => (
               _jsx(SwipeRow, { onDelete: () => askDeleteProject(project), disabled: projects.length <= 1, children: 
-                _jsx(ProjectCard, { project: project, records: records, active: project.id === inServiceId, showState: true, onOpen: () => setDetailProject(project), onMenu: () => setMenuProject(project),} )
+                _jsx(ProjectCard, {
+                  project: project,
+                  records: records,
+                  payments: payments,
+                  active: project.id === inServiceId,
+                  showState: true,
+                  onOpen: () => setDetailProject(project),
+                  onMenu: () => setMenuProject(project),}
+                )
               }, project.id)
             ))
             , _jsxs('button', { className: "add-project", onClick: () => setEditingProject({ project: null }), children: [
@@ -1537,7 +1695,16 @@ export default function App() {
         ]})
       )
       , editing && (
-        _jsx(Editor, { record: editing, records: records, daily: rates.daily, otHourly: rates.otHourly, onSave: save, onDelete: remove, onClose: () => setEditing(null),} )
+        _jsx(Editor, {
+          record: editing,
+          records: records,
+          payments: payments,
+          daily: rates.daily,
+          otHourly: rates.otHourly,
+          onSave: save,
+          onDelete: remove,
+          onClose: () => setEditing(null),}
+        )
       )
       , menuProject && (
         _jsx(ProjectMenu, { project: menuProject, canDelete: projectCount > 1, active: menuProject.id === inServiceId, onSetActive: () => {
@@ -1560,7 +1727,7 @@ export default function App() {
         _jsx(ExportSheet, { projects: projects, records: records, defaultProjectId: activeProject.id, defaultMonth: monthKey, onExport: runExport, onExportData: exportData, onImport: () => importRef.current && importRef.current.click(), onExportImage: runImageExport, onClose: () => setExporting(false),} )
       )
       , detailProject && (
-        _jsx(ProjectDetailSheet, { project: detailProject, records: records, active: detailProject.id === inServiceId, onEdit: () => {
+        _jsx(ProjectDetailSheet, { project: detailProject, records: records, payments: payments, onPaymentsChange: setPayments, active: detailProject.id === inServiceId, onEdit: () => {
             const target = detailProject;
             setDetailProject(null);
             setEditingProject({ project: target });
@@ -1583,7 +1750,7 @@ export default function App() {
 }
 
 /// 首页顶部：所有项目按农历年算的应得总金额。
-function HomeSummary({ projects, records, yearStart, yearEnd }) {
+function HomeSummary({ projects, records, payments, yearStart, yearEnd }) {
   let wage = 0;
   let paid = 0;
 
@@ -1594,7 +1761,7 @@ function HomeSummary({ projects, records, yearStart, yearEnd }) {
         record.projectId === project.id && record.date >= yearStart && record.date <= yearEnd
     );
     wage += own.reduce((sum, record) => sum + recordWage(record, rates.daily, rates.otHourly), 0);
-    paid += own.reduce((sum, record) => sum + (Number(record.paid) || 0), 0);
+    paid += sumPayments(pickPayments(payments, project.id, yearStart, yearEnd));
   }
 
   const totalWage = round2(wage);
@@ -1824,7 +1991,7 @@ function SwipeRow({ children, onDelete, disabled }) {
   );
 }
 
-function ProjectCard({ project, records, onOpen, onEdit, onMenu, active, showState }) {
+function ProjectCard({ project, records, payments, onOpen, onEdit, onMenu, active, showState }) {
   const { suppressed, pressProps } = useLongPress(onMenu);
 
   const rates = projectRates(project);
@@ -1835,7 +2002,7 @@ function ProjectCard({ project, records, onOpen, onEdit, onMenu, active, showSta
 
   const { main, sub } = splitProjectName(project.name);
   const allWage = own.reduce((sum, record) => sum + recordWage(record, rates.daily, rates.otHourly), 0);
-  const allPaid = own.reduce((sum, record) => sum + (Number(record.paid) || 0), 0);
+  const allPaid = sumPayments(pickPayments(payments, project.id));
   const balance = round2(allWage - allPaid);
   // 余额为负时不再显示「多付工资」，改为显示这段时间的支账（已发）总额。
   const cardView = balanceView(allWage, allPaid, '应得工资余额');
@@ -1885,18 +2052,21 @@ function ProjectCard({ project, records, onOpen, onEdit, onMenu, active, showSta
   );
 }
 
-function Row({ record, daily, otHourly, onOpen }) {
+function Row({ record, daily, otHourly, dayPayments, onOpen }) {
   const date = fromISO(record.date);
   const isWork = record.status === 'work';
   const isLeave = record.status === 'leave';
-  const isPayment = recordLiving(record);
+  const dayList = dayPayments || [];
+  const isPayment = dayList.length > 0 && (Number(record.days) || 0) === 0 && overtimeHours(record.overtime) === 0;
   const half = recordHalf(record);
   const noteParts = [];
   if (half === 'am') noteParts.push('上午上班');
   if (half === 'pm') noteParts.push('下午上班');
-  if (isPayment) noteParts.push(kindLabel(recordKind(record)) || '生活费');
+  if (dayList.length > 0) {
+    noteParts.push(kindLabel(dayList[0].kind) || '生活费');
+  }
   const note = noteParts.length ? noteParts.join(' · ') : '无';
-  const paid = Number(record.paid) || 0;
+  const paid = sumPayments(dayList);
   const hours = overtimeHours(record.overtime);
 
   return (
@@ -1930,7 +2100,7 @@ function Row({ record, daily, otHourly, onOpen }) {
   );
 }
 
-function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose }) {
+function Editor({ record, records, payments, daily, otHourly, onSave, onDelete, onClose }) {
   const isNew = !record.id;
   const initialShift =
     record.status === 'rest' || record.status === 'leave'
@@ -1940,12 +2110,16 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
         : 'full';
   const [date, setDate] = useState(record.date || todayISO());
   const [shift, setShift] = useState(initialShift);
-  const [note, setNote] = useState(recordKind(record));
+  const existingPayment =
+    (payments || []).find((item) => item.date === record.date) || (payments || [])[0] || null;
+  const [note, setNote] = useState(existingPayment ? existingPayment.kind : '');
   const status = shift === 'rest' ? 'rest' : 'work';
   const days = shift === 'full' ? 1 : shift === 'am' || shift === 'pm' ? 0.5 : 0;
   const shiftLabel =
     shift === 'am' ? '半天（上午）' : shift === 'pm' ? '半天（下午）' : shift === 'rest' ? '休息' : '整天';
-  const [paidText, setPaidText] = useState(record.paid > 0 ? String(record.paid) : '');
+  const [paidText, setPaidText] = useState(
+    existingPayment && Number(existingPayment.amount) > 0 ? String(existingPayment.amount) : ''
+  );
   const [overtime, setOvertime] = useState(Boolean(record.overtime && record.overtime.start));
   const [start, setStart] = useState(record.overtime && record.overtime.start ? record.overtime.start : '18:00');
   const [end, setEnd] = useState(record.overtime && record.overtime.end ? record.overtime.end : '20:00');
@@ -2005,9 +2179,9 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
   const projectBalance = useMemo(() => {
     const own = records.filter((item) => item.projectId === record.projectId);
     const wageSum = own.reduce((sum, item) => sum + recordWage(item, daily, otHourly), 0);
-    const paidSum = own.reduce((sum, item) => sum + (Number(item.paid) || 0), 0);
+    const paidSum = sumPayments(pickPayments(payments, record.projectId));
     return round2(wageSum - paidSum);
-  }, [records, record.projectId, daily, otHourly]);
+  }, [records, payments, record.projectId, daily, otHourly]);
 
   const changeNote = (next) => {
     setNote(next);
@@ -2031,20 +2205,28 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
       return;
     }
     if (collision && !confirm('这一天已有记录，保存会覆盖原来那条。继续？')) return;
-    onSave({
-      id: record.id || `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      projectId: record.projectId,
-      date,
-      status,
-      days,
-      half: shift === 'am' || shift === 'pm' ? shift : null,
-      kind: isPayment ? note : '',
-      note: '',
-      daily: record.daily,
-      otHourly: record.otHourly,
-      paid: isPayment ? round2(paid) : 0,
-      overtime: overtime ? { start, end } : null,
-    });
+    onSave(
+      {
+        id: record.id || `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        projectId: record.projectId,
+        date,
+        status,
+        days,
+        half: shift === 'am' || shift === 'pm' ? shift : null,
+        daily: record.daily,
+        otHourly: record.otHourly,
+        overtime: overtime ? { start, end } : null,
+      },
+      isPayment && paid > 0
+        ? {
+            id: existingPayment && existingPayment.kind === note ? existingPayment.id : '',
+            projectId: record.projectId,
+            date,
+            kind: note,
+            amount: round2(paid),
+          }
+        : null
+    );
   };
 
   const askDelete = () => {
@@ -3053,7 +3235,16 @@ function AboutSheet({ onClose }) {
 }
 
 /// 项目总详情：从「我的」点项目卡进来。
-function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onClose }) {
+function ProjectDetailSheet({
+  project,
+  records,
+  payments,
+  onPaymentsChange,
+  active,
+  onEdit,
+  onOpenWork,
+  onClose,
+}) {
   const [shown, setShown] = useState(false);
   const drag = useSheetDrag(onClose);
 
@@ -3065,17 +3256,23 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
   const rates = projectRates(project);
   const own = records.filter((record) => record.projectId === project.id);
   const allWage = own.reduce((sum, record) => sum + recordWage(record, rates.daily, rates.otHourly), 0);
-  const allPaid = own.reduce((sum, record) => sum + (Number(record.paid) || 0), 0);
+  const allPaid = sumPayments(pickPayments(payments, project.id));
   const allDays = own.reduce((sum, record) => sum + (Number(record.days) || 0), 0);
   const allHours = own.reduce((sum, record) => sum + overtimeHours(record.overtime), 0);
   const balance = round2(allWage - allPaid);
   const detailView = balanceView(allWage, allPaid, '应得工资余额');
   const { main, sub } = splitProjectName(project.name);
 
-  // 支账明细：谁、哪天、什么类型、多少钱，新的在上
-  const payList = own
-    .filter((item) => Number(item.paid) > 0)
+  // 支账明细：哪天、什么类型、多少钱，新的在上；点一行可以删
+  const payList = (payments || [])
+    .filter((item) => item.projectId === project.id && Number(item.amount) > 0)
     .sort((a, b) => (a.date < b.date ? 1 : -1));
+
+  const removePayment = (item) => {
+    if (!onPaymentsChange) return;
+    if (!confirm(`删除这笔 ${kindLabel(item.kind) || '支账'} ${yuan(Number(item.amount) || 0)}？`)) return;
+    onPaymentsChange((list) => list.filter((entry) => entry.id !== item.id));
+  };
 
   const row = (label, value, sub) => (
     _jsxs('div', { className: "detail-row", children: [
@@ -3144,15 +3341,20 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
               `支账明细 · 共 ${payList.length} 笔`
             })
             , payList.map((item) => (
-              _jsxs('div', { className: "detail-list-row", children: [
+              _jsxs('button', {
+                type: "button",
+                className: "detail-list-row",
+
+                onClick: () => removePayment(item),
+ children: [
                 _jsx('span', { className: "detail-list-date", children: 
                   item.date
                 })
                 , _jsx('span', { className: "detail-list-kind", children: 
-                  kindLabel(recordKind(item)) || '生活费'
+                  kindLabel(item.kind) || '生活费'
                 })
                 , _jsx('b', { children: 
-                  yuan(Number(item.paid) || 0)
+                  yuan(Number(item.amount) || 0)
                 })
               ]}, item.id)
             ))
