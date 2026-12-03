@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-201513';
-import { buildStatementImage } from './wage-image.js?v=20261203-201513';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-211133';
+import { buildStatementImage } from './wage-image.js?v=20261203-211133';
 
-const APP_VERSION = '2.19.0';
+const APP_VERSION = '2.20.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -403,6 +403,7 @@ export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const [storageError, setStorageError] = useState(false);
+  const [ledgerOpen, setLedgerOpen] = useState(false);
   const [autoBackupAt, setAutoBackupAt] = useState(() => {
     try {
       const raw = JSON.parse(localStorage.getItem(AUTOBACKUP_KEY));
@@ -1122,6 +1123,51 @@ export default function App() {
   /// 按导出面板选的项目和时间，生成一张工资单 / 汇总图片。
   const runImageExport = async ({ projectIds, start, end, label, fields }) => {
     const chosen = projects.filter((project) => projectIds.includes(project.id));
+
+    // CSV：给老板 / Excel 用的表格，一行一天
+    if (format === 'csv') {
+      const head = ['日期', '项目', '状态', '工日', '加班小时', '加班时段', '工资', '支账', '支账类型'];
+      if (fields.days === false) head.splice(3, 1);
+      const lines = [head.join(',')];
+      const escape = (text) => `"${String(text).replace(/"/g, '""')}"`;
+      let csvRows = 0;
+      chosen.forEach((project) => {
+        const rates = projectRates(project);
+        const own = records
+          .filter((record) => record.projectId === project.id)
+          .filter((record) => inRange(record.date, start, end))
+          .sort((a, b) => (a.date < b.date ? -1 : 1));
+        own.forEach((record) => {
+          const hours = overtimeHours(record.overtime);
+          const paidList = paymentsOnDate(payments, project.id, record.date);
+          const row = [
+            record.date,
+            project.name || '未命名项目',
+            record.status === 'work' ? '上班' : record.status === 'leave' ? '离场' : '休息',
+            record.days > 0 ? trim(Number(record.days)) : '',
+            hours > 0 ? trim(hours) : '',
+            record.overtime ? `${record.overtime.start}–${record.overtime.end}` : '',
+            String(round2(recordWage(record, rates.daily, rates.otHourly))),
+            paidList.length > 0 ? String(sumPayments(paidList)) : '',
+            paidList.map((item) => kindLabel(item.kind) || '生活费').join(' + '),
+          ];
+          if (fields.days === false) row.splice(3, 1);
+          lines.push(row.map(escape).join(','));
+          csvRows += 1;
+        });
+      });
+      if (csvRows === 0) {
+        alert('这段时间没有记录，换一个时间或项目再导出。');
+        return false;
+      }
+      const csv = `\ufeff${lines.join('\r\n')}\r\n`;
+      const csvBlob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const csvName = `记工_${safeFileName(label)}_明细.csv`;
+      const csvResult = await saveFile(csvBlob, csvName, 'text/csv');
+      if (csvResult === 'cancelled') return false;
+      showToast(`已导出 ${csvRows} 行表格`);
+      return true;
+    }
     const sections = [];
     const totals = { days: 0, hours: 0, wage: 0, paid: 0 };
     for (const project of chosen) {
@@ -1189,7 +1235,7 @@ export default function App() {
     }
   };
 
-  const runExport = ({ projectIds, start, end, label, fields }) => {
+  const runExport = async ({ projectIds, start, end, label, fields, format }) => {
     const now = new Date();
     const generatedAt =
       `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ` +
@@ -1716,7 +1762,20 @@ export default function App() {
             ]})
           ]})
           , _jsxs('section', { className: "mine-actions", children: [
-            _jsxs('button', { type: "button", className: "mine-row", onClick: () => setExporting(true), children: [
+            _jsxs('button', { type: "button", className: "mine-row", onClick: () => setLedgerOpen(true), children: [
+              _jsx('span', { children: "全部记录"
+
+              })
+              , _jsxs('span', { className: "mine-row-extra", children: [
+                _jsx('span', { children: 
+                  `${records.length} 条`
+                })
+                , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+                  _jsx('path', { d: "M9 6l6 6-6 6"   , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
+                })
+              ]})
+            ]})
+            , _jsxs('button', { type: "button", className: "mine-row", onClick: () => setExporting(true), children: [
               _jsx('span', { children: "导出备份"
 
               })
@@ -1820,6 +1879,14 @@ export default function App() {
         _jsx(ProjectSheet, { project: editingProject.project, canDelete: projectCount > 1, recordCount: editingProject.project
             ? records.filter((record) => record.projectId === editingProject.project.id).length
             : 0, onSave: saveProject, onDelete: deleteProject, onClose: () => setEditingProject(null),} )
+      )
+      , ledgerOpen && (
+        _jsx(LedgerSheet, {
+          projects: projects,
+          records: records,
+          payments: payments,
+          onClose: () => setLedgerOpen(false),}
+        )
       )
       , exporting && (
         _jsx(ExportSheet, {
@@ -2855,7 +2922,7 @@ function ExportSheet({
 
   const submit = () => {
     if (!canExport) return;
-    const payload = { projectIds: chosenIds, start, end, label, fields };
+    const payload = { projectIds: chosenIds, start, end, label, fields, format };
     if (format === 'image') {
       Promise.resolve(onExportImage(payload)).then((ok) => {
         if (ok) onClose();
@@ -2908,6 +2975,9 @@ function ExportSheet({
               , _jsx('button', { type: "button", className: format === 'image' ? 'on' : '', 'aria-pressed': format === 'image', onClick: () => setFormat('image'), children: "图片"
 
               })
+              , _jsx('button', { type: "button", className: format === 'csv' ? 'on' : '', 'aria-pressed': format === 'csv', onClick: () => setFormat('csv'), children: "Excel"
+
+              })
             ]})
           ]})
           , _jsxs('div', { className: "field choices-field" , children: [
@@ -2952,7 +3022,11 @@ function ExportSheet({
           )
         ]})
         , _jsx('p', { className: "caption", children: 
-          format === 'image' ? '图片是汇总版，要看逐日明细请选 Word。' : 'Word 带逐日明细，按月分组，老板可以直接核对。'
+          format === 'image'
+            ? '图片是汇总版，要看逐日明细请选 Word。'
+            : format === 'csv'
+              ? 'CSV 是表格文件，Excel / 微信里都能直接打开核对。'
+              : 'Word 带逐日明细，按月分组，老板可以直接核对。'
         })
         , _jsx('div', { className: "group", children: 
           who === 'pick' ? (
@@ -3114,6 +3188,135 @@ function ExportSheet({
 
             })
           ]})
+        ]})
+      ]})
+    })
+  );
+}
+
+/// 全部记录：出勤 + 支账合并成一条流水，带搜索。
+function LedgerSheet({ projects, records, payments, onClose }) {
+  const [shown, setShown] = useState(false);
+  const [query, setQuery] = useState('');
+  const drag = useSheetDrag(onClose);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  const rows = useMemo(() => {
+    const list = [];
+    records.forEach((record) => {
+      const project = projects.find((item) => item.id === record.projectId);
+      const rates = projectRates(project);
+      const hours = overtimeHours(record.overtime);
+      const half = recordHalf(record);
+      list.push({
+        key: `r-${record.id}`,
+        date: record.date,
+        project: (project && project.name) || '未命名项目',
+        title:
+          record.status === 'work'
+            ? half === 'am'
+              ? '上午半天'
+              : half === 'pm'
+                ? '下午半天'
+                : '上班'
+            : record.status === 'leave'
+              ? '离场'
+              : '休息',
+        detail: hours > 0 ? `加班 ${trim(hours)} 小时` : '',
+        wage: recordWage(record, rates.daily, rates.otHourly),
+        pay: sumPayments(paymentsOnDate(payments, record.projectId, record.date)),
+      });
+    });
+    (payments || []).forEach((item) => {
+      const hasRecord = records.some(
+        (record) => record.projectId === item.projectId && record.date === item.date
+      );
+      if (hasRecord) return;
+      const project = projects.find((entry) => entry.id === item.projectId);
+      list.push({
+        key: `p-${item.id}`,
+        date: item.date,
+        project: (project && project.name) || '未命名项目',
+        title: kindLabel(item.kind) || '生活费',
+        detail: '只有支账',
+        wage: 0,
+        pay: Number(item.amount) || 0,
+      });
+    });
+    return list.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  }, [records, payments, projects]);
+
+  const text = query.trim();
+  const filtered = text
+    ? rows.filter((row) => `${row.date} ${row.project} ${row.title} ${row.detail}`.includes(text))
+    : rows;
+  const shownRows = filtered.slice(0, 200);
+  const totalWage = round2(filtered.reduce((sum, row) => sum + row.wage, 0));
+  const totalPaid = round2(filtered.reduce((sum, row) => sum + row.pay, 0));
+
+  return (
+    _jsx('div', { className: `sheet-backdrop${shown ? ' shown' : ''}`, onClick: onClose, children: 
+      _jsxs('div', { className: "sheet tall" , onClick: (event) => event.stopPropagation(), ...drag.handlers, style: drag.style, children: [
+        _jsx('div', { className: "sheet-grabber", 'aria-hidden': "true",} )
+        , _jsxs('header', { className: "sheet-bar", children: [
+          _jsx('button', { type: "button", className: "link", onClick: onClose, children: "关闭"
+
+          })
+          , _jsx('strong', { children: "全部记录"
+
+          })
+          , _jsx('span', { className: "link ghost" , children: 
+            filtered.length
+          })
+        ]})
+        , _jsxs('label', { className: "ledger-search", children: [
+          _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+            _jsx('path', { d: "M10.5 17.5a7 7 0 1 0 0-14 7 7 0 0 0 0 14Zm5 -2 5 5"                , fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round",} )
+          })
+          , _jsx('input', {
+            type: "search",
+            value: query,
+            onChange: (event) => setQuery(event.target.value),
+            placeholder: "搜日期、项目、上班 / 加班 / 借支"    ,}
+          )
+        ]})
+        , _jsx('div', { className: "ledger-sum", children: 
+          `${filtered.length} 条 · 工资 ${yuan(totalWage)} · 支账 ${yuan(totalPaid)}`
+        })
+        , _jsxs('div', { className: "ledger-list", children: [
+          shownRows.map((row) => (
+            _jsxs('div', { className: "ledger-row", children: [
+              _jsx('span', { className: "ledger-date", children: 
+                row.date
+              })
+              , _jsxs('span', { className: "ledger-main", children: [
+                _jsx('b', { children: 
+                  row.project
+                })
+                , _jsx('em', { children: 
+                  row.detail ? `${row.title} · ${row.detail}` : row.title
+                })
+              ]})
+              , _jsxs('span', { className: "ledger-money", children: [
+                row.wage > 0 && _jsx('b', { children: yuan(row.wage)})
+                , row.pay > 0 && _jsx('i', { children: `−${yuan(row.pay)}`})
+              ]})
+            ]}, row.key)
+          ))
+          , filtered.length === 0 && (
+            _jsx('p', { className: "ledger-empty", children: 
+              text ? '没有匹配的记录' : '还没有记录'
+            })
+          )
+          , filtered.length > shownRows.length && (
+            _jsx('p', { className: "ledger-empty", children: 
+              `只显示最近 200 条，还有 ${filtered.length - shownRows.length} 条，用搜索缩小范围`
+            })
+          )
         ]})
       ]})
     })
