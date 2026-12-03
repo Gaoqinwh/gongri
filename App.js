@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-215401';
-import { buildStatementImage } from './wage-image.js?v=20261203-215401';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-220154';
+import { buildStatementImage } from './wage-image.js?v=20261203-220154';
 
-const APP_VERSION = '2.21.0';
+const APP_VERSION = '2.21.1';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -3361,7 +3361,7 @@ function LedgerSheet({ projects, records, payments, onClose }) {
                     row.detail ? `${row.title} · ${row.detail}` : row.title
                   })
                 ]})
-                , _jsxs('span', { className: "ledger-money", children: [
+                , _jsxs('span', { className: `ledger-money${row.pay > 0 ? ' has-pay' : ''}`, children: [
                   _jsx('b', { className: row.wage > 0 ? '' : 'zero', children: yuan(row.wage)})
                   , row.pay > 0 && _jsx('i', { children: `−${yuan(row.pay)}`})
                 ]})
