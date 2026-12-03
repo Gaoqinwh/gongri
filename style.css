@@ -93,6 +93,7 @@ body {
   white-space: nowrap;
 }
 
+/* 左右两侧的「上个月 / 下个月」按钮：给个浅色圆底，一眼看得出能点 */
 .month-arrow {
   flex: none;
   display: grid;
@@ -100,13 +101,22 @@ body {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: transparent;
-  color: var(--muted);
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 2px rgba(20, 30, 25, 0.05);
+  color: var(--ink);
+  transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.3, 1), background 0.16s ease;
 }
-.month-arrow:active:not(:disabled) { background: var(--fill); }
-.month-arrow:disabled { opacity: 0.3; }
-.month-arrow:active:not(:disabled) { transform: scale(0.94); }
-.month-arrow svg { width: 14px; height: 14px; }
+.month-arrow:active { background: rgba(255, 255, 255, 0.95); transform: scale(0.92); }
+.month-arrow svg { width: 15px; height: 15px; }
+@media (prefers-color-scheme: dark) {
+  .month-arrow {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.1);
+    color: var(--ink);
+  }
+  .month-arrow:active { background: rgba(255, 255, 255, 0.16); }
+}
 
 /* 项目总账：余额、应得、已发和本月小计。 */
 .summary {
