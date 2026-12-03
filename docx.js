@@ -47,10 +47,12 @@ function paragraph(content, options = {}) {
     keepNext = false,
     shade,
     indent,
+    style,
   } = options;
   const runs = Array.isArray(content) ? content.join('') : content;
   return (
     '<w:p><w:pPr>' +
+    (style ? `<w:pStyle w:val="${style}"/>` : '') +
     (keepNext ? '<w:keepNext/>' : '') +
     (shade ? `<w:shd w:val="clear" w:color="auto" w:fill="${shade}"/>` : '') +
     `<w:spacing w:before="${before}" w:after="${after}" w:line="${line}" w:lineRule="auto"/>` +
@@ -308,31 +310,29 @@ function rowsTable(rows, fields = {}, groups = null, projectName = '') {
       const body = [];
       group.rows.forEach((item) => emitRow(item, size, pad, body));
       body.push(subtotalRow(group, size, pad));
-      const titleSize = [28, 26, 24, 22, 20][level];
       const nameInfo = splitName(projectName);
       const titleParts = [];
       if (nameInfo.main) {
+        // 主名用「记工标题」样式：二号字、加粗、居中
         titleParts.push(
-          paragraph(run(nameInfo.main, { bold: true, size: titleSize, color: '1F3A2D' }), {
-            align: 'center',
-            after: nameInfo.sub ? 20 : 40,
+          paragraph(run(nameInfo.main, { bold: true, size: 44, color: '1F3A2D' }), {
+            style: 'GongriTitle',
             keepNext: true,
           })
         );
         if (nameInfo.sub) {
           titleParts.push(
-            paragraph(run(nameInfo.sub, { bold: false, size: titleSize - 6, color: MUTED }), {
-              align: 'center',
-              after: 40,
+            paragraph(run(nameInfo.sub, { size: 28, color: MUTED }), {
+              style: 'GongriSub',
               keepNext: true,
             })
           );
         }
       }
       titleParts.push(
-        paragraph(run(group.label, { bold: true, size: titleSize - 2, color: '1F3A2D' }), {
+        paragraph(run(group.label, { bold: true, size: 32, color: '1F3A2D' }), {
           align: 'center',
-          before: 40,
+          before: 20,
           after: 100,
           keepNext: true,
         })
@@ -579,6 +579,12 @@ function stylesXml() {
     '<w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault>' +
     '</w:docDefaults>' +
     '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="GongriTitle"><w:name w:val="记工标题"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/>' +
+    '<w:pPr><w:spacing w:before="0" w:after="80" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>' +
+    '<w:rPr><w:b/><w:sz w:val="44"/><w:szCs w:val="44"/></w:rPr></w:style>' +
+    '<w:style w:type="paragraph" w:styleId="GongriSub"><w:name w:val="记工副标题"/><w:basedOn w:val="Normal"/><w:qFormat/>' +
+    '<w:pPr><w:spacing w:before="0" w:after="60" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>' +
+    '<w:rPr><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr></w:style>' +
     '</w:styles>'
   );
 }
