@@ -2334,7 +2334,7 @@ button.detail-list-row:active {
 }
 .ledger-row {
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr) auto;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   padding: 9px 2px;
@@ -2395,7 +2395,7 @@ button.detail-list-row:active {
   font-variant-numeric: tabular-nums;
 }
 .ledger-money b { font-size: 13.5px; font-weight: 700; }
-.ledger-money b.zero { color: var(--muted); font-weight: 500; }
+.ledger-money b.zero { color: var(--ink); font-weight: 700; }
 .ledger-money i { font-size: 12px; font-style: normal; color: #d19a1f; }
 /* 有支账那天两笔金额都小一号，避免挤在一起 */
 .ledger-money.has-pay b { font-size: 12.5px; }
@@ -2420,10 +2420,11 @@ button.detail-list-row:active {
   touch-action: pan-y;
 }
 
-/* 全部记录的日期：和项目名一样大、一样黑 */
+/* 全部记录的日期：小一号但用黑色，一行显示 */
 .ledger-date {
-  font-size: 13.5px;
+  font-size: 12.5px;
   color: var(--ink);
+  white-space: nowrap;
 }
 
 /* 全部记录：点一行展开详情 */
