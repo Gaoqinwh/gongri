@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-155924';
-import { buildStatementImage } from './wage-image.js?v=20261203-155924';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-170219';
+import { buildStatementImage } from './wage-image.js?v=20261203-170219';
 
-const APP_VERSION = '2.13.1';
+const APP_VERSION = '2.14.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1361,6 +1361,18 @@ export default function App() {
       ) : (
         _jsxs(_Fragment, { children: [
           _jsx(HomeSummary, { projects: projects, records: records, yearStart: lunarRange.start, yearEnd: lunarRange.end,} )
+          , _jsx(MonthTrend, {
+            projects: projects,
+            records: records,
+            yearStart: lunarRange.start,
+            yearEnd: lunarRange.end,
+            onPickMonth: (key) => {
+              const [year, month] = key.split('-').map(Number);
+              setActiveId(activeId);
+              setCursor({ y: year, m: month - 1 });
+              setTab('work');
+            },}
+          )
           , _jsxs('div', { className: "cards", children: [
             projects.map((project) => (
               _jsx(SwipeRow, { onDelete: () => askDeleteProject(project), disabled: projects.length <= 1, children: 
@@ -1480,6 +1492,113 @@ export default function App() {
       )
       , _jsx('input', { ref: importRef, type: "file", accept: ".json,application/json", hidden: true, onChange: importData,} )
       , booting && _jsx(Splash, { version: APP_VERSION, onDone: () => setBooting(false),} )
+    ]})
+  );
+}
+
+/// 「我的」里的月度趋势：一个月一根柱，工资 / 工日可切换。
+function MonthTrend({ projects, records, yearStart, yearEnd, onPickMonth }) {
+  const [metric, setMetric] = useState('wage');
+
+  const months = useMemo(() => {
+    const today = todayISO();
+    const endBoundary = yearEnd < today ? yearEnd : today;
+    const startKey = yearStart.slice(0, 7);
+    const endKey = endBoundary.slice(0, 7);
+    const currentKey = today.slice(0, 7);
+
+    const list = [];
+    let key = startKey;
+    let guard = 0;
+    while (key <= endKey && guard < 14) {
+      const monthNumber = Number(key.split('-')[1]);
+      list.push({ key, label: `${monthNumber}月`, wage: 0, days: 0, current: key === currentKey });
+      key = shiftMonthKey(key, 1);
+      guard += 1;
+    }
+
+    const byKey = new Map(list.map((item) => [item.key, item]));
+    const rateCache = new Map();
+    records.forEach((record) => {
+      const slot = byKey.get(String(record.date).slice(0, 7));
+      if (!slot) return;
+      let rates = rateCache.get(record.projectId);
+      if (!rates) {
+        const project = projects.find((item) => item.id === record.projectId);
+        rates = projectRates(project);
+        rateCache.set(record.projectId, rates);
+      }
+      slot.wage += recordWage(record, rates.daily, rates.otHourly);
+      slot.days += Number(record.days) || 0;
+    });
+
+    const maxWage = Math.max(0, ...list.map((item) => item.wage));
+    const maxDays = Math.max(0, ...list.map((item) => item.days));
+    return list.map((item) => {
+      const value = metric === 'wage' ? item.wage : item.days;
+      const max = metric === 'wage' ? maxWage : maxDays;
+      const ratio = max > 0 ? value / max : 0;
+      return {
+        ...item,
+        value: round2(value),
+        height: value > 0 ? Math.max(6, Math.round(ratio * 100)) : 0,
+        top: value > 0 && (value === max || item.current),
+        text: metric === 'wage' ? yuan(item.wage) : `${trim(item.days)} 天`,
+      };
+    });
+  }, [projects, records, yearStart, yearEnd, metric]);
+
+  const total = months.reduce((sum, item) => sum + item.value, 0);
+  const totalText =
+    metric === 'wage'
+      ? yuan(total)
+      : `${trim(round2(total))} 天`;
+
+  if (months.length < 2) return null;
+
+  return (
+    _jsxs('section', { className: "card trend" , children: [
+      _jsxs('div', { className: "trend-head", children: [
+        _jsxs('div', { className: "trend-title", children: [
+          _jsx('span', { className: "trend-caption", children: "今年每月"
+
+          })
+          , _jsx('b', { children: 
+            totalText
+          })
+        ]})
+        , _jsxs('div', { className: "segmented trend-seg" , children: [
+          _jsx('button', { type: "button", className: metric === 'wage' ? 'on' : '', 'aria-pressed': metric === 'wage', onClick: () => setMetric('wage'), children: "工资"
+
+          })
+          , _jsx('button', { type: "button", className: metric === 'days' ? 'on' : '', 'aria-pressed': metric === 'days', onClick: () => setMetric('days'), children: "工日"
+
+          })
+        ]})
+      ]})
+      , _jsx('div', { className: "trend-bars", children: 
+        months.map((item) => (
+          _jsxs('button', {
+            type: "button",
+            className: `trend-bar${item.current ? ' current' : ''}`,
+
+            onClick: () => onPickMonth(item.key),
+            'aria-label': `${item.label} ${item.text}`,
+ children: [
+            _jsxs('span', { className: "trend-slot", children: [
+              item.top && (
+                _jsx('span', { className: "trend-value", children: 
+                  item.text
+                })
+              )
+              , _jsx('span', { className: "trend-fill", style: { height: `${item.height}%` },} )
+            ]})
+            , _jsx('span', { className: "trend-label", children: 
+              item.label
+            })
+          ]}, item.key)
+        ))
+      })
     ]})
   );
 }
@@ -2969,6 +3088,10 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
     .filter((item) => recordKind(item) === 'settle' && Number(item.paid) > 0)
     .sort((a, b) => (a.date < b.date ? 1 : -1));
   const lastSettle = settleRecords[0] || null;
+  // 支账明细：谁、哪天、什么类型、多少钱，新的在上
+  const payList = own
+    .filter((item) => Number(item.paid) > 0)
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
 
   const row = (label, value) => _jsxs('div', { className: "detail-row", children: [
     _jsx('span', { children: 
@@ -3014,6 +3137,26 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
           _jsx('p', { className: "detail-note", children: 
             `上次结清：${dayLabel(lastSettle.date)} ${yuan(Number(lastSettle.paid) || 0)}`
           })
+        )
+        , payList.length > 0 && (
+          _jsxs('div', { className: "detail-list", children: [
+            _jsx('div', { className: "detail-list-head", children: 
+              `支账明细 · 共 ${payList.length} 笔`
+            })
+            , payList.map((item) => (
+              _jsxs('div', { className: "detail-list-row", children: [
+                _jsx('span', { className: "detail-list-date", children: 
+                  dayLabel(item.date)
+                })
+                , _jsx('span', { className: "detail-list-kind", children: 
+                  kindLabel(recordKind(item)) || '生活费'
+                })
+                , _jsx('b', { children: 
+                  yuan(Number(item.paid) || 0)
+                })
+              ]}, item.id)
+            ))
+          ]})
         )
         , _jsxs('div', { className: "detail-total", children: [
           _jsx('span', { children: 
