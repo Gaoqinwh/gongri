@@ -2119,3 +2119,129 @@ button.month-name:active { background: var(--fill); }
   font-size: 12.5px;
   color: var(--accent);
 }
+
+/* 我的：月度趋势 */
+.trend {
+  margin-top: 12px;
+  padding: 16px 18px 12px;
+}
+.trend-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.trend-title {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.trend-caption {
+  font-size: 12px;
+  color: var(--muted);
+}
+.trend-title b {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.trend-seg {
+  flex: none;
+}
+.trend-seg button {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+.trend-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  margin-top: 14px;
+  height: 132px;
+}
+.trend-bar {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 0;
+  background: none;
+}
+.trend-slot {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.trend-fill {
+  width: 100%;
+  max-width: 22px;
+  min-height: 0;
+  border-radius: 6px 6px 3px 3px;
+  background: linear-gradient(180deg, #3f8a66 0%, #2e6b4f 100%);
+  transition: height 0.42s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+.trend-bar.current .trend-fill {
+  background: linear-gradient(180deg, #2e6b4f 0%, #1f5a3f 100%);
+}
+.trend-value {
+  position: absolute;
+  bottom: calc(100% - 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.trend-label {
+  font-size: 10.5px;
+  color: var(--muted);
+  text-align: center;
+}
+.trend-bar.current .trend-label {
+  color: var(--accent);
+  font-weight: 700;
+}
+.trend-bar:active .trend-fill {
+  opacity: 0.75;
+}
+
+/* 项目详情：支账明细 */
+.detail-list {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(24, 50, 38, 0.08);
+}
+.detail-list-head {
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.detail-list-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 5px 0;
+  font-size: 13.5px;
+}
+.detail-list-date {
+  flex: none;
+  color: var(--muted);
+  width: 72px;
+}
+.detail-list-kind {
+  flex: 1;
+  color: var(--ink);
+}
+.detail-list-row b {
+  flex: none;
+  font-weight: 700;
+}
