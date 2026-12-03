@@ -2371,3 +2371,13 @@ button.detail-list-row:active {
   color: var(--muted);
   text-align: center;
 }
+
+/* 面板里的长列表：滚动不要传到后面的页面上 */
+.sheet {
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.ledger-list {
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
