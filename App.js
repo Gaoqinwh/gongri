@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-200612';
-import { buildStatementImage } from './wage-image.js?v=20261203-200612';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-201513';
+import { buildStatementImage } from './wage-image.js?v=20261203-201513';
 
-const APP_VERSION = '2.18.0';
+const APP_VERSION = '2.19.0';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -14,6 +14,7 @@ const MANUAL_KEY = 'gongri.inservice.v1';
 const PAYMENTS_KEY = 'gongri.payments.v1';
 const PREIMPORT_KEY = 'gongri.preImport.v1';
 const STAGING_KEY = 'gongri.import.staging.v1';
+const AUTOBACKUP_KEY = 'gongri.autobackup.v1';
 
 const pad = (value) => String(value).padStart(2, '0');
 const iso = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -402,6 +403,14 @@ export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [toast, setToast] = useState(null);
   const [storageError, setStorageError] = useState(false);
+  const [autoBackupAt, setAutoBackupAt] = useState(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(AUTOBACKUP_KEY));
+      return raw && raw.at ? Number(raw.at) : 0;
+    } catch (error) {
+      return 0;
+    }
+  });
   const toastTimer = useRef(null);
   const showToast = (text, action, label, duration) => {
     setToast({ text, action, label });
@@ -579,6 +588,22 @@ export default function App() {
       setStorageError(true);
     }
   }, [payments]);
+
+  // 自动备份：数据一变，3 秒后存一份快照，误删/导入失手时能捞回来
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(
+          AUTOBACKUP_KEY,
+          JSON.stringify({ at: Date.now(), projects, records, payments })
+        );
+        setAutoBackupAt(Date.now());
+      } catch (error) {
+        // 空间不够就放弃自动备份，不打扰用户
+      }
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [projects, records, payments]);
 
   useEffect(() => {
     try {
@@ -818,6 +843,42 @@ export default function App() {
       setBackupAt(now);
     } catch (error) {}
     showToast('已导出备份文件');
+  };
+
+  /// 从自动备份恢复：找回最近一次的数据快照。
+  const restoreAutoBackup = () => {
+    let snapshot = null;
+    try {
+      snapshot = JSON.parse(localStorage.getItem(AUTOBACKUP_KEY));
+    } catch (error) {
+      snapshot = null;
+    }
+    if (!snapshot || !Array.isArray(snapshot.projects) || !Array.isArray(snapshot.records)) {
+      alert('还没有自动备份可以恢复。');
+      return;
+    }
+    const when = new Date(Number(snapshot.at) || Date.now());
+    const stamp = `${when.getMonth() + 1}月${when.getDate()}日 ${pad(when.getHours())}:${pad(
+      when.getMinutes()
+    )}`;
+    if (
+      !confirm(
+        `恢复 ${stamp} 的自动备份？\n会覆盖现在的 ${projects.length} 个项目、${records.length} 条记录、${payments.length} 笔支账。`
+      )
+    ) {
+      return;
+    }
+    try {
+      localStorage.setItem(PREIMPORT_KEY, JSON.stringify({ projects, records, payments }));
+      localStorage.setItem(PROJECTS_KEY, JSON.stringify(snapshot.projects));
+      localStorage.setItem(KEY, JSON.stringify(snapshot.records));
+      localStorage.setItem(PAYMENTS_KEY, JSON.stringify(snapshot.payments || []));
+      localStorage.setItem(ACTIVE_KEY, snapshot.projects[0].id);
+    } catch (error) {
+      alert('存储空间不足，恢复没有完成，原来的数据还在。');
+      return;
+    }
+    location.reload();
   };
 
   /// 从备份文件恢复，会覆盖当前所有项目和记录。
@@ -1156,6 +1217,13 @@ export default function App() {
       );
       const pickedPayments = pickPayments(payments, project.id, start, end);
       const paid = sumPayments(pickedPayments);
+      // 期初 = 这段时间之前的累计工资 − 累计支账
+      const beforeWage = round2(
+        own
+          .filter((record) => record.date < start)
+          .reduce((sum, record) => sum + recordWage(record, rates.daily, rates.otHourly), 0)
+      );
+      const beforePaid = sumPayments(pickPayments(payments, project.id, undefined, dayShift(start, -1)));
 
       const own = records.filter((record) => record.projectId === project.id);
       const allWage = own.reduce(
@@ -1279,6 +1347,8 @@ export default function App() {
           balance: yuan(Math.abs(balance)),
           balanceLabel: balance >= 0 ? '工资余额' : '超支',
           negative: balance < 0,
+          opening: { balance: yuan(Math.abs(beforeWage - beforePaid)) },
+          periodDelta: `${round2(wage - paid) >= 0 ? '+' : '−'}${yuan(Math.abs(round2(wage - paid)))}`,
         },
       });
     }
@@ -1752,7 +1822,19 @@ export default function App() {
             : 0, onSave: saveProject, onDelete: deleteProject, onClose: () => setEditingProject(null),} )
       )
       , exporting && (
-        _jsx(ExportSheet, { projects: projects, records: records, defaultProjectId: activeProject.id, defaultMonth: monthKey, onExport: runExport, onExportData: exportData, onImport: () => importRef.current && importRef.current.click(), onExportImage: runImageExport, onClose: () => setExporting(false),} )
+        _jsx(ExportSheet, {
+          projects: projects,
+          records: records,
+          defaultProjectId: activeProject.id,
+          defaultMonth: monthKey,
+          autoBackupAt: autoBackupAt,
+          onExport: runExport,
+          onExportData: exportData,
+          onImport: () => importRef.current && importRef.current.click(),
+          onRestoreAuto: restoreAutoBackup,
+          onExportImage: runImageExport,
+          onClose: () => setExporting(false),}
+        )
       )
       , detailProject && (
         _jsx(ProjectDetailSheet, { project: detailProject, records: records, payments: payments, onPaymentsChange: setPayments, active: inServiceIds.includes(detailProject.id), onEdit: () => {
@@ -2569,6 +2651,8 @@ function ExportSheet({
   records,
   defaultProjectId,
   defaultMonth,
+  autoBackupAt,
+  onRestoreAuto,
   onExport,
   onExportData,
   onImport,
@@ -3012,6 +3096,21 @@ function ExportSheet({
 
             })
             , _jsx('button', { type: "button", onClick: onImport, children: "导入数据"
+
+            })
+          ]})
+          , _jsxs('p', { className: "datacard-foot", children: [
+            `自动备份：${
+              autoBackupAt
+                ? (() => {
+                    const when = new Date(autoBackupAt);
+                    return `${when.getMonth() + 1}月${when.getDate()}日 ${pad(when.getHours())}:${pad(
+                      when.getMinutes()
+                    )}`;
+                  })()
+                : '还没有'
+            } · 数据一改就会自动存一份`
+            , _jsx('button', { type: "button", className: "datacard-restore", onClick: onRestoreAuto, children: "恢复"
 
             })
           ]})
