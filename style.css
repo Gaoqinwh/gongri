@@ -2342,6 +2342,7 @@ button.detail-list-row:active {
 }
 .ledger-dots {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   gap: 3px;
   flex: none;
@@ -2357,12 +2358,13 @@ button.detail-list-row:active {
 /* 休息：灰 */
 .ledger-dot.rest { background: rgba(118, 118, 128, 0.45); }
 /* 支账：黄 */
-.ledger-dot.pay { background: #e3a92b; }
+.ledger-dot.pay { background: #d19a1f; }
 .ledger-main {
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+  overflow: hidden;
 }
 .ledger-main b {
   font-size: 13.5px;
@@ -2385,7 +2387,11 @@ button.detail-list-row:active {
   font-variant-numeric: tabular-nums;
 }
 .ledger-money b { font-size: 13.5px; font-weight: 700; }
-.ledger-money i { font-size: 12px; font-style: normal; color: var(--pay); }
+.ledger-money b.zero { color: var(--muted); font-weight: 500; }
+.ledger-money i { font-size: 12px; font-style: normal; color: #d19a1f; }
+.ledger-close-placeholder {
+  visibility: hidden;
+}
 .ledger-empty {
   margin: 18px 2px;
   font-size: 12.5px;
@@ -2426,15 +2432,17 @@ button.ledger-row:active { opacity: 0.65; }
   gap: 5px;
 }
 .ledger-detail-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
   align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   font-size: 12.5px;
 }
 .ledger-detail-row span { color: var(--muted); }
 .ledger-detail-row b {
+  text-align: left;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.ledger-detail-row.pay b { color: var(--pay); }
+.ledger-detail-row.rest b { color: var(--muted); }
+.ledger-detail-row.pay b { color: #d19a1f; }
