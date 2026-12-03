@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-155556';
-import { buildStatementImage } from './wage-image.js?v=20261203-155556';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-155924';
+import { buildStatementImage } from './wage-image.js?v=20261203-155924';
 
-const APP_VERSION = '2.13.0';
+const APP_VERSION = '2.13.1';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -1907,11 +1907,12 @@ function Editor({ record, records, daily, otHourly, onSave, onDelete, onClose })
       return;
     }
     // 结清工资：默认把当前余额填进去，省得自己算
-    if (next === 'settle' && !(Number(paidText) > 0)) {
-      setPaidText(projectBalance > 0 ? String(projectBalance) : '');
+    if (next === 'settle') {
+      if (!(Number(paidText) > 0)) setPaidText(projectBalance > 0 ? String(projectBalance) : '');
       return;
     }
-    if (next !== 'settle' && next !== 'living' && Number(paidText) === 0) return;
+    // 从「结清工资」换成别的类型时把金额清掉，免得把余额记成借支
+    if (note === 'settle') setPaidText('');
   };
 
   const submit = (event) => {
@@ -2952,6 +2953,22 @@ function ProjectDetailSheet({ project, records, active, onEdit, onOpenWork, onCl
   const allHours = own.reduce((sum, record) => sum + overtimeHours(record.overtime), 0);
   const balance = round2(allWage - allPaid);
   const { main, sub } = splitProjectName(project.name);
+
+  // 支账按类型拆开：生活费 / 借支 / 罚款 / 结清工资
+  const kindTotals = {};
+  own.forEach((item) => {
+    const kind = recordKind(item);
+    const amount = Number(item.paid) || 0;
+    if (!kind || amount <= 0) return;
+    kindTotals[kind] = round2((kindTotals[kind] || 0) + amount);
+  });
+  const breakdown = Object.keys(KIND_LABELS)
+    .filter((kind) => kindTotals[kind] > 0)
+    .map((kind) => `${KIND_LABELS[kind]} ${yuan(kindTotals[kind])}`);
+  const settleRecords = own
+    .filter((item) => recordKind(item) === 'settle' && Number(item.paid) > 0)
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
+  const lastSettle = settleRecords[0] || null;
 
   const row = (label, value) => _jsxs('div', { className: "detail-row", children: [
     _jsx('span', { children: 
