@@ -447,7 +447,7 @@ function summaryXml(section, periodWord, fields = {}) {
               color: totals.negative ? OT : GREEN,
             }),
           ],
-          { align: 'left', shade: BALANCE_FILL, left: TABLE_INSET + 120, before: 60, after: 140 }
+          { align: 'left', shade: BALANCE_FILL, indent: TABLE_INSET, before: 60, after: 140 }
         )
       : '')
   );
