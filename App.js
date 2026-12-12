@@ -1,6 +1,6 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261212-092551';
-import { buildStatementImage } from './wage-image.js?v=20261212-092551';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261212-092933';
+import { buildStatementImage } from './wage-image.js?v=20261212-092933';
 
 const APP_VERSION = '2.26.6';
 
