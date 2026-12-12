@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261203-234323';
-import { buildStatementImage } from './wage-image.js?v=20261203-234323';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261212-092551';
+import { buildStatementImage } from './wage-image.js?v=20261212-092551';
 
-const APP_VERSION = '2.26.5';
+const APP_VERSION = '2.26.6';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -2048,34 +2048,49 @@ function HomeSummary({ projects, records, payments, yearStart, yearEnd }) {
 const lastShownAmounts = new Map();
 
 function useAnimatedNumber(target, key, duration = 900) {
-  const [display, setDisplay] = useState(() => {
-    const previous = key ? lastShownAmounts.get(key) : undefined;
-    return previous !== undefined && previous !== target ? previous : target;
-  });
+  const previous = key ? lastShownAmounts.get(key) : undefined;
+  const [display, setDisplay] = useState(
+    previous !== undefined && previous !== target ? previous : target
+  );
   const current = useRef(display);
 
   useEffect(() => {
-    if (key) lastShownAmounts.set(key, target);
     const from = current.current;
-    if (from === target) return;
+    let finished = false;
+
+    // 只有真正滚完（或者本来就不用滚）才更新基准；
+    // 中途被打断就把基准留在旧值，下次进来重新滚一遍
+    const settle = (value) => {
+      current.current = value;
+      setDisplay(value);
+      if (key) lastShownAmounts.set(key, value);
+    };
+
+    if (from === target) {
+      settle(target);
+      return undefined;
+    }
+
     const start = performance.now();
     let raf = 0;
     const tick = (now) => {
       const t = Math.min(1, (now - start) / duration);
       // easeInOutCubic：起步和收尾都轻，不会一下子窜出去
       const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      const next = from + (target - from) * eased;
-      current.current = next;
-      setDisplay(next);
+      current.current = from + (target - from) * eased;
+      setDisplay(current.current);
       if (t < 1) {
         raf = requestAnimationFrame(tick);
       } else {
-        current.current = target;
-        setDisplay(target);
+        finished = true;
+        settle(target);
       }
     };
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (!finished && key) lastShownAmounts.set(key, from);
+    };
   }, [target, duration, key]);
 
   return display;
