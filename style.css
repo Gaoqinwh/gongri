@@ -1688,8 +1688,6 @@ select:focus-visible {
 
 .sheet {
   background: rgba(249, 249, 246, 0.95);
-  -webkit-backdrop-filter: blur(30px) saturate(180%);
-  backdrop-filter: blur(30px) saturate(180%);
   border-top: 1px solid rgba(255, 255, 255, 0.6);
 }
 @media (prefers-color-scheme: dark) {
@@ -2106,11 +2104,6 @@ select:focus-visible {
 .about-head {
   touch-action: none;
 }
-.sheet {
-  will-change: transform;
-}
-
-
 /* 月历里半天：半圆 —— 上午填上半、下午填下半，绿色和整天一样 */
 .cal-day.half-am .cal-band.work {
   background: linear-gradient(180deg, var(--band) 0 50%, var(--fill) 50% 100%);

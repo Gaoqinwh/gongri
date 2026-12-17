@@ -385,6 +385,7 @@ function summaryXml(section, periodWord, fields = {}) {
     overtime: fields.overtime !== false,
     wage: fields.wage !== false,
     paid: fields.paid !== false,
+    balance: fields.balance !== false,
   };
   const headParts = [];
   if (show.days) headParts.push(run(`${periodWord} ${month.days} 个工日`, { size: 19, bold: true }));
@@ -427,12 +428,18 @@ function summaryXml(section, periodWord, fields = {}) {
     (totalParts.length
       ? paragraph(totalParts, { after: 60, left: TABLE_INSET })
       : '') +
-    (section.opening && show.balance !== false
+    (section.opening && show.balance
       ? paragraph(
           [
-            run(`期初余额 ${section.opening.balance}`, { size: 18, color: MUTED }),
+            run(
+              `${section.opening.negative ? '期初超支' : '期初余额'} ${section.opening.balance}`,
+              { size: 18, color: MUTED }
+            ),
             run(`　→　本期净增 ${section.periodDelta}`, { size: 18, color: MUTED }),
-            run(`　→　期末余额 ${totals.balance}`, { size: 18, color: MUTED }),
+            run(
+              `　→　${totals.negative ? '期末超支' : '期末余额'} ${totals.balance}`,
+              { size: 18, color: MUTED }
+            ),
           ],
           { after: 110 }
         )

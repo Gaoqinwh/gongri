@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261212-092933';
-import { buildStatementImage } from './wage-image.js?v=20261212-092933';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261217-161421';
+import { buildStatementImage } from './wage-image.js?v=20261217-161421';
 
-const APP_VERSION = '2.26.6';
+const APP_VERSION = '2.26.7';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -16,6 +16,26 @@ const PREIMPORT_KEY = 'gongri.preImport.v1';
 const STAGING_KEY = 'gongri.import.staging.v1';
 const AUTOBACKUP_KEY = 'gongri.autobackup.v1';
 
+/// 写入多个 localStorage 键前先抓一份原值；中途配额满时回滚到这份原值。
+/// 先移除导入快照腾出空间，回滚成功后再尽量把原来的撤销快照放回去。
+function rollbackStoredValues(previous, mainKeys, snapshotKey) {
+  try {
+    if (snapshotKey) localStorage.removeItem(snapshotKey);
+    for (const key of mainKeys) {
+      if (previous[key] === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, previous[key]);
+    }
+    if (snapshotKey && previous[snapshotKey] !== null) {
+      try {
+        localStorage.setItem(snapshotKey, previous[snapshotKey]);
+      } catch (error) {}
+    }
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
 const pad = (value) => String(value).padStart(2, '0');
 const iso = (date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 const fromISO = (text) => {
@@ -24,7 +44,16 @@ const fromISO = (text) => {
 };
 const todayISO = () => iso(new Date());
 
-const round2 = (value) => Math.round((value + Number.EPSILON) * 100) / 100;
+/// 金额按分四舍五入。先缩放到“分”，给浮点误差留一点余量；
+/// 否则 128.17 × 0.5 这类半分钱会被二进制误差舍成 64.08（应为 64.09）。
+const round2 = (value) => {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return number;
+  if (number === 0) return 0;
+  const scaled = Math.abs(number) * 100;
+  const rounded = Math.round(scaled + scaled * Number.EPSILON * 4) / 100;
+  return number < 0 ? -rounded : rounded;
+};
 
 /// 支账：按项目 / 日期区间取，金额求和。
 const pickPayments = (payments, projectId, start, end) =>
@@ -150,8 +179,8 @@ const recordHalf = (record) => {
 };
 const recordLiving = (record) => Boolean(recordKind(record));
 
-const isPaymentOnly = (record) =>
-  (Number(record.paid) || 0) > 0 &&
+const isPaymentOnly = (record, dayPayments) =>
+  (dayPayments || []).length > 0 &&
   (Number(record.days) || 0) === 0 &&
   overtimeHours(record.overtime) === 0;
 
@@ -447,6 +476,18 @@ export default function App() {
       return null;
     }
   });
+  // 有面板打开时锁住底页滚动、暂停自动更新，并把底页轻轻缩小。
+  const sheetOpen = Boolean(
+    editing ||
+      menuProject ||
+      editingProject ||
+      exporting ||
+      aboutOpen ||
+      detailProject ||
+      batch ||
+      ledgerOpen ||
+      editingPayment
+  );
 
   useEffect(() => {
     try {
@@ -567,17 +608,17 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!pendingUpdate.current) return;
-    if (document.querySelector('.sheet')) return;
+    if (!pendingUpdate.current || sheetOpen) return;
     try {
       sessionStorage.setItem('gongri.skipSplash.v1', '1');
     } catch (error) {}
     location.replace(`${location.pathname}?v=${encodeURIComponent(pendingUpdate.current)}`);
-  }, [editing, editingProject, menuProject, exporting, batch]);
+  }, [sheetOpen]);
 
   useEffect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify(records));
+      const serialized = JSON.stringify(records);
+      if (localStorage.getItem(KEY) !== serialized) localStorage.setItem(KEY, serialized);
     } catch (error) {
       setStorageError(true);
     }
@@ -585,23 +626,32 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(PAYMENTS_KEY, JSON.stringify(payments));
+      const serialized = JSON.stringify(payments);
+      if (localStorage.getItem(PAYMENTS_KEY) !== serialized) {
+        localStorage.setItem(PAYMENTS_KEY, serialized);
+      }
     } catch (error) {
       setStorageError(true);
     }
   }, [payments]);
 
-  // 自动备份：数据一变，3 秒后存一份快照，误删/导入失手时能捞回来
+  // 本机快照：真正修改数据后，3 秒后保留“这次修改前”的状态，用于误删后恢复。
+  // 仅打开/刷新页面或刚恢复完时不覆盖已有快照。它仍在同一 localStorage，不防手机重置。
+  const previousSnapshotRef = useRef(null);
   useEffect(() => {
+    const current = { projects, records, payments };
+    const previous = previousSnapshotRef.current;
+    previousSnapshotRef.current = current;
+    if (!previous) return undefined;
     const timer = setTimeout(() => {
       try {
         localStorage.setItem(
           AUTOBACKUP_KEY,
-          JSON.stringify({ at: Date.now(), projects, records, payments })
+          JSON.stringify({ at: Date.now(), ...previous })
         );
         setAutoBackupAt(Date.now());
       } catch (error) {
-        // 空间不够就放弃自动备份，不打扰用户
+        // 空间不够就放弃本机快照，不打扰用户
       }
     }, 3000);
     return () => clearTimeout(timer);
@@ -609,7 +659,10 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+      const serialized = JSON.stringify(projects);
+      if (localStorage.getItem(PROJECTS_KEY) !== serialized) {
+        localStorage.setItem(PROJECTS_KEY, serialized);
+      }
     } catch (error) {
       setStorageError(true);
     }
@@ -617,11 +670,42 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(ACTIVE_KEY, activeId);
+      if (localStorage.getItem(ACTIVE_KEY) !== activeId) localStorage.setItem(ACTIVE_KEY, activeId);
     } catch (error) {
       setStorageError(true);
     }
   }, [activeId]);
+
+  // 同一浏览器的另一个标签/窗口保存后，把新数据同步进来；否则旧页面会用旧数组
+  // 把对方刚记的记录整表覆盖掉。写入 effect 会先比较 localStorage，避免来回乒乓。
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.storageArea !== localStorage) return;
+      try {
+        if (event.key === KEY) {
+          const next = JSON.parse(event.newValue);
+          if (Array.isArray(next)) {
+            setRecords(next.filter((item) => item && typeof item.date === 'string'));
+          }
+        } else if (event.key === PAYMENTS_KEY) {
+          const next = JSON.parse(event.newValue);
+          if (Array.isArray(next)) {
+            setPayments(next.filter((item) => item && typeof item.date === 'string'));
+          }
+        } else if (event.key === PROJECTS_KEY) {
+          const next = JSON.parse(event.newValue);
+          if (Array.isArray(next) && next.length > 0) setProjects(next);
+        } else if (event.key === ACTIVE_KEY && event.newValue) {
+          setActiveId(event.newValue);
+        } else if (event.key === null) {
+          // 另一个标签把整个站点数据清空了，当前页面也回到空库，别再用旧状态写回去。
+          location.reload();
+        }
+      } catch (error) {}
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   const activeProject = projects.find((project) => project.id === activeId) || projects[0];
 
@@ -724,7 +808,7 @@ export default function App() {
 
   const backToNow = () => setCursor({ y: now.getFullYear(), m: now.getMonth() });
 
-  const save = (record, payment) => {
+  const save = (record, payment, removePaymentId) => {
     // 记下这条记录当时的费率，以后改日薪不会回头改旧账
     const ownProject = projects.find((item) => item.id === record.projectId);
     const ownRates = projectRates(ownProject);
@@ -747,20 +831,20 @@ export default function App() {
       ),
       nextRecord,
     ]);
-    if (payment && payment.amount > 0) {
-      const entry = {
-        ...payment,
-        id: payment.id || `pay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-        createdAt: todayISO(),
-      };
-      setPayments((list) => [
-        ...list.filter(
-          (item) =>
-            item.id !== entry.id &&
-            !(item.projectId === entry.projectId && item.date === entry.date && item.kind === entry.kind)
-        ),
-        entry,
-      ]);
+    if ((payment && payment.amount > 0) || removePaymentId) {
+      setPayments((list) => {
+        const remaining = removePaymentId
+          ? list.filter((item) => item.id !== removePaymentId)
+          : list;
+        if (!payment || !(payment.amount > 0)) return remaining;
+        const previous = list.find((item) => item.id === payment.id);
+        const entry = {
+          ...payment,
+          id: payment.id || `pay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+          createdAt: previous?.createdAt || todayISO(),
+        };
+        return [...remaining.filter((item) => item.id !== entry.id), entry];
+      });
     }
     const [y, m] = record.date.split('-').map(Number);
     setCursor({ y, m: m - 1 });
@@ -837,17 +921,25 @@ export default function App() {
     setMenuProject(null);
     if (projects.length <= 1) return;
     const count = records.filter((record) => record.projectId === project.id).length;
+    const payCount = payments.filter((item) => item.projectId === project.id).length;
     const name = project.name || '未命名项目';
-    if (!confirm(`删除「${name}」？\n将一并删除 ${count} 条记录，不能恢复。`)) return;
+    if (
+      !confirm(
+        `删除「${name}」？\n将一并删除 ${count} 条记录${payCount > 0 ? `、${payCount} 笔支账` : ''}，不能恢复。`
+      )
+    )
+      return;
     deleteProject(project);
   };
 
   const deleteProject = (project) => {
     if (projects.length <= 1) return;
     const removedRecords = records.filter((record) => record.projectId === project.id);
+    const removedPayments = payments.filter((item) => item.projectId === project.id);
     const next = projects.filter((item) => item.id !== project.id);
     setProjects(next);
     setRecords((list) => list.filter((record) => record.projectId !== project.id));
+    setPayments((list) => list.filter((item) => item.projectId !== project.id));
     if (activeId === project.id) setActiveId(next[0].id);
     setEditingProject(null);
     // 删项目也能撤销，连它的记录一起放回来
@@ -856,6 +948,9 @@ export default function App() {
       () => {
         setProjects((list) => [...list, project]);
         setRecords((list) => [...list, ...removedRecords]);
+        if (removedPayments.length > 0) {
+          setPayments((list) => [...list, ...removedPayments]);
+        }
         setActiveId(project.id);
         hideToast();
       },
@@ -866,26 +961,30 @@ export default function App() {
 
   /// 把所有项目和记录导出成 JSON，换手机或清数据前备份用。
   const exportData = async () => {
-    const payload = {
-      app: 'gongri',
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      projects,
-      records,
-      payments,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const result = await saveFile(blob, `记工数据_${todayISO()}.json`, 'application/json');
-    if (result === 'cancelled') return;
     try {
-      const now = Date.now();
-      localStorage.setItem('gongri.backupAt.v1', String(now));
-      setBackupAt(now);
-    } catch (error) {}
-    showToast('已导出备份文件');
+      const payload = {
+        app: 'gongri',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        projects,
+        records,
+        payments,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const result = await saveFile(blob, `记工数据_${todayISO()}.json`, 'application/json');
+      if (result === 'cancelled') return;
+      try {
+        const now = Date.now();
+        localStorage.setItem('gongri.backupAt.v1', String(now));
+        setBackupAt(now);
+      } catch (error) {}
+      showToast('已发起导出，请确认文件已保存到手机外');
+    } catch (error) {
+      showToast('导出没有成功，请再试一次');
+    }
   };
 
-  /// 从自动备份恢复：找回最近一次的数据快照。
+  /// 从本机快照恢复：找回最近一次修改前的数据。
   const restoreAutoBackup = () => {
     let snapshot = null;
     try {
@@ -894,7 +993,7 @@ export default function App() {
       snapshot = null;
     }
     if (!snapshot || !Array.isArray(snapshot.projects) || !Array.isArray(snapshot.records)) {
-      alert('还没有自动备份可以恢复。');
+      alert('还没有本机快照可以恢复。');
       return;
     }
     const when = new Date(Number(snapshot.at) || Date.now());
@@ -903,9 +1002,18 @@ export default function App() {
     )}`;
     if (
       !confirm(
-        `恢复 ${stamp} 的自动备份？\n会覆盖现在的 ${projects.length} 个项目、${records.length} 条记录、${payments.length} 笔支账。`
+        `恢复 ${stamp} 的本机快照（修改前）？\n会覆盖现在的 ${projects.length} 个项目、${records.length} 条记录、${payments.length} 笔支账。`
       )
     ) {
+      return;
+    }
+    const previous = {};
+    try {
+      for (const key of [PROJECTS_KEY, KEY, PAYMENTS_KEY, ACTIVE_KEY, PREIMPORT_KEY]) {
+        previous[key] = localStorage.getItem(key);
+      }
+    } catch (error) {
+      alert('无法读取本地存储，恢复没有完成。');
       return;
     }
     try {
@@ -915,7 +1023,16 @@ export default function App() {
       localStorage.setItem(PAYMENTS_KEY, JSON.stringify(snapshot.payments || []));
       localStorage.setItem(ACTIVE_KEY, snapshot.projects[0].id);
     } catch (error) {
-      alert('存储空间不足，恢复没有完成，原来的数据还在。');
+      const restored = rollbackStoredValues(
+        previous,
+        [PROJECTS_KEY, KEY, PAYMENTS_KEY, ACTIVE_KEY],
+        PREIMPORT_KEY
+      );
+      alert(
+        restored
+          ? '存储空间不足，恢复没有完成，原来的数据还在。'
+          : '恢复没有完成，而且回滚时又遇到存储错误。请先不要关闭或清理页面，试着导出一份备份。'
+      );
       return;
     }
     location.reload();
@@ -991,15 +1108,11 @@ export default function App() {
           : raw.note === 'am' || raw.note === 'pm'
             ? raw.note
             : null;
-      const rawKind = KIND_LABELS[raw.kind] ? raw.kind : '';
-      const kind = rawKind || (raw.note === 'living' || raw.note === 'wage' ? 'living' : '');
       const projectId = ids.has(raw.projectId) ? raw.projectId : firstId;
       const overtime =
         raw.overtime && timeOk(raw.overtime.start) && timeOk(raw.overtime.end)
           ? { start: raw.overtime.start, end: raw.overtime.end }
           : null;
-      const paidRaw = Number(raw.paid);
-      const paid = Number.isFinite(paidRaw) && paidRaw > 0 ? round2(paidRaw) : 0;
       const id =
         typeof raw.id === 'string' && raw.id && !seenIds.has(raw.id)
           ? raw.id
@@ -1012,9 +1125,10 @@ export default function App() {
         status,
         days,
         half: rawHalf,
-        kind,
+        // 支账只存在 payments 里；不要留下 record.paid / record.kind 的旧副本。
+        kind: '',
         note: '',
-        paid,
+        paid: 0,
         overtime,
         daily:
           Number.isFinite(Number(raw.daily)) && Number(raw.daily) > 0 ? Number(raw.daily) : undefined,
@@ -1077,25 +1191,33 @@ export default function App() {
       return;
     }
 
-    // 先写快照和暂存，全部写成功再切换正式数据
+    // 先抓原值，再写撤销快照和正式数据；中途配额满就回滚，别留下半套新数据。
+    const previous = {};
+    try {
+      for (const key of [PROJECTS_KEY, KEY, PAYMENTS_KEY, ACTIVE_KEY, PREIMPORT_KEY]) {
+        previous[key] = localStorage.getItem(key);
+      }
+    } catch (error) {
+      alert('无法读取本地存储，导入没有开始。');
+      return;
+    }
     try {
       localStorage.setItem(PREIMPORT_KEY, JSON.stringify({ projects, records, payments }));
-      localStorage.setItem(
-        STAGING_KEY,
-        JSON.stringify({
-          projects: nextProjects,
-          records: nextRecords,
-          payments: nextPayments,
-          activeId: firstId,
-        })
-      );
       localStorage.setItem(PROJECTS_KEY, JSON.stringify(nextProjects));
       localStorage.setItem(KEY, JSON.stringify(nextRecords));
       localStorage.setItem(PAYMENTS_KEY, JSON.stringify(nextPayments));
       localStorage.setItem(ACTIVE_KEY, firstId);
-      localStorage.removeItem(STAGING_KEY);
     } catch (error) {
-      alert('手机存储空间不足或不允许写入，导入没有完成，原来的数据还在。请先导出一份备份。');
+      const restored = rollbackStoredValues(
+        previous,
+        [PROJECTS_KEY, KEY, PAYMENTS_KEY, ACTIVE_KEY],
+        PREIMPORT_KEY
+      );
+      alert(
+        restored
+          ? '手机存储空间不足或不允许写入，导入没有完成，原来的数据还在。请先导出一份备份。'
+          : '导入没有完成，而且回滚时又遇到存储错误。请先不要关闭或清理页面，试着导出一份备份。'
+      );
       return;
     }
     location.reload();
@@ -1194,8 +1316,11 @@ export default function App() {
         allWage,
         allPaid,
         worked: picked.filter((record) => record.status === 'work').length,
-        rested: picked.filter((record) => record.status === 'rest' && !isPaymentOnly(record))
-          .length,
+        rested: picked.filter(
+          (record) =>
+            record.status === 'rest' &&
+            !isPaymentOnly(record, paymentsOnDate(payments, project.id, record.date))
+        ).length,
       });
       totals.days += days;
       totals.hours += hours;
@@ -1291,11 +1416,17 @@ export default function App() {
       const toRow = (record) => {
         const date = fromISO(record.date);
         const hours = overtimeHours(record.overtime);
+        const dayPayments = paymentsOnDate(payments, record.projectId, record.date);
         const halfLabel =
           recordHalf(record) === 'am' ? '上午上班' : recordHalf(record) === 'pm' ? '下午上班' : '';
         const noteParts = [];
         if (halfLabel) noteParts.push(halfLabel);
-        if (recordLiving(record)) noteParts.push(kindLabel(recordKind(record)) || '生活费');
+        const paymentKinds = [...new Set(dayPayments.map((item) => kindLabel(item.kind) || '生活费'))];
+        if (paymentKinds.length > 0) {
+          noteParts.push(paymentKinds.join('、'));
+        } else if (recordLiving(record)) {
+          noteParts.push(kindLabel(recordKind(record)) || '生活费');
+        }
         const note = noteParts.length ? noteParts.join(' · ') : '无';
         return {
           date: `${
@@ -1303,7 +1434,7 @@ export default function App() {
           }${date.getMonth() + 1}月${date.getDate()}日`,
           // 只有收款的哪天不写「休息」，状态留空。
           status:
-            record.status === 'rest' && isPaymentOnly(record)
+            record.status === 'rest' && isPaymentOnly(record, dayPayments)
               ? '—'
               : record.status === 'work'
                 ? '上班'
@@ -1319,10 +1450,7 @@ export default function App() {
             : '',
           wage: yuan(recordWage(record, projectRate.daily, projectRate.otHourly)),
           note,
-          paid: (() => {
-            const dayPayments = paymentsOnDate(payments, record.projectId, record.date);
-            return dayPayments.length > 0 ? yuan(sumPayments(dayPayments)) : '';
-          })(),
+          paid: dayPayments.length > 0 ? yuan(sumPayments(dayPayments)) : '',
         };
       };
 
@@ -1341,9 +1469,10 @@ export default function App() {
             (sum, record) => sum + recordWage(record, projectRate.daily, projectRate.otHourly),
             0
           );
-          const mPaid = sumPayments(
-            pickPayments(payments, project.id, `${key}-01`, `${key}-31`)
-          );
+          // 自选区间可能从月中开始/结束，月小计不能把区间外的支账算进去。
+          const groupStart = start > `${key}-01` ? start : `${key}-01`;
+          const groupEnd = end < `${key}-31` ? end : `${key}-31`;
+          const mPaid = sumPayments(pickPayments(payments, project.id, groupStart, groupEnd));
           const mDays = list.reduce((sum, record) => sum + (Number(record.days) || 0), 0);
           const mHours = list.reduce(
             (sum, record) => sum + overtimeHours(record.overtime),
@@ -1385,18 +1514,24 @@ export default function App() {
           wage: yuan(wage),
           paid: yuan(paid),
           worked: picked.filter((record) => record.status === 'work').length,
-          rested: picked.filter((record) => record.status === 'rest' && !isPaymentOnly(record))
-            .length,
+          rested: picked.filter(
+            (record) =>
+              record.status === 'rest' &&
+              !isPaymentOnly(record, paymentsOnDate(payments, project.id, record.date))
+          ).length,
           leaves: picked.filter((record) => record.status === 'leave').length,
         },
+        opening: {
+          balance: yuan(Math.abs(beforeWage - beforePaid)),
+          negative: beforeWage - beforePaid < 0,
+        },
+        periodDelta: `${round2(wage - paid) >= 0 ? '+' : '−'}${yuan(Math.abs(round2(wage - paid)))}`,
         totals: {
           wage: yuan(allWage),
           paid: yuan(allPaid),
           balance: yuan(Math.abs(balance)),
           balanceLabel: balance >= 0 ? '工资余额' : '超支',
           negative: balance < 0,
-          opening: { balance: yuan(Math.abs(beforeWage - beforePaid)) },
-          periodDelta: `${round2(wage - paid) >= 0 ? '+' : '−'}${yuan(Math.abs(round2(wage - paid)))}`,
         },
       });
     }
@@ -1434,17 +1569,18 @@ export default function App() {
       sections.length === 1 ? safeFileName(sections[0].project) : `${sections.length}个项目`;
     const filename = `记工_${who}_${safeFileName(label)}.docx`;
 
-    saveDocx(blob, filename)
-      .then((result) => {
-        if (result === 'cancelled') {
-          showToast('已取消导出');
-          return;
-        }
-        showToast('已导出 Word 文档');
-        setExporting(false);
-      })
-      .catch(() => alert('导出没有成功，请再试一次。'));
-    return true;
+    try {
+      const result = await saveDocx(blob, filename);
+      if (result === 'cancelled') {
+        showToast('已取消导出');
+        return false;
+      }
+      showToast('已导出 Word 文档');
+      return true;
+    } catch (error) {
+      alert('导出没有成功，请再试一次。');
+      return false;
+    }
   };
 
   const inServiceProject = projects.find((project) => project.id === inServiceId) || null;
@@ -1461,14 +1597,9 @@ export default function App() {
     ? Math.max(0, Math.floor((Date.now() - backupAt) / 86400000))
     : null;
   const backupLabel =
-    backupDays === null ? '还没备份' : backupDays === 0 ? '今天刚备份' : `${backupDays} 天前备份`;
-  const backupStale = backupDays === null || backupDays > 30;
+    backupDays === null ? '还没导出备份' : backupDays === 0 ? '今天导出过' : `${backupDays} 天前导出过`;
+  const backupStale = backupDays === null || backupDays > 7;
   const lunarRange = lunarYearRange();
-  // 有面板打开时锁住底页滚动，手势只作用在面板里。
-  const sheetOpen = Boolean(
-    editing || menuProject || editingProject || exporting || aboutOpen || detailProject || batch || ledgerOpen
-  );
-
   // 面板开着时锁住底层页面滚动，手指滑动只作用在面板里
   const bodyOverflowRef = useRef('');
   useEffect(() => {
@@ -1823,8 +1954,8 @@ export default function App() {
                 })
               ]})
             ]})
-            , _jsxs('button', { type: "button", className: "mine-row", onClick: () => setExporting(true), children: [
-              _jsx('span', { children: "导出备份"
+            , _jsxs('button', { type: "button", className: "mine-row", onClick: exportData, children: [
+              _jsx('span', { children: "备份数据（可恢复）"
 
               })
               , _jsxs('span', { className: "mine-row-extra", children: [
@@ -1832,6 +1963,32 @@ export default function App() {
                   backupLabel
                 })
                 , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children: 
+                  _jsx('path', { d: "M9 6l6 6-6 6"   , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
+                })
+              ]})
+            ]})
+            , _jsxs('button', { type: "button", className: "mine-row", onClick: () => importRef.current && importRef.current.click(), children: [
+              _jsx('span', { children: "导入备份文件（JSON）"
+
+              })
+              , _jsxs('span', { className: "mine-row-extra", children: [
+                _jsx('span', { children: "换机 / 重置后恢复"
+
+                })
+                , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children:
+                  _jsx('path', { d: "M9 6l6 6-6 6"   , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
+                })
+              ]})
+            ]})
+            , _jsxs('button', { type: "button", className: "mine-row", onClick: () => setExporting(true), children: [
+              _jsx('span', { children: "导出工资单 / 对账"
+
+              })
+              , _jsxs('span', { className: "mine-row-extra", children: [
+                _jsx('span', { children: "Word / 图片"
+
+                })
+                , _jsx('svg', { viewBox: "0 0 24 24"   , 'aria-hidden': "true", children:
                   _jsx('path', { d: "M9 6l6 6-6 6"   , fill: "none", stroke: "currentColor", strokeWidth: "2.4", strokeLinecap: "round", strokeLinejoin: "round",} )
                 })
               ]})
@@ -1984,7 +2141,7 @@ export default function App() {
         _jsx(AboutSheet, { onClose: () => setAboutOpen(false),} )
       )
       , batch && (
-        _jsx(BatchSheet, { projectId: activeProject.id, projectName: activeProject.name, defaultStart: batch.start, defaultEnd: batch.end, records: records, onSave: saveBatch, onClose: () => setBatch(null),} )
+        _jsx(BatchSheet, { projectId: activeProject.id, projectName: activeProject.name, defaultStart: batch.start, defaultEnd: batch.end, records: records, payments: payments, onSave: saveBatch, onClose: () => setBatch(null),} )
       )
       , _jsx('input', { ref: importRef, type: "file", accept: ".json,application/json", hidden: true, onChange: importData,} )
       , booting && _jsx(Splash, { version: APP_VERSION, onDone: () => setBooting(false),} )
@@ -2480,13 +2637,14 @@ function Editor({ record, records, payments, daily, otHourly, onSave, onDelete, 
       },
       isPayment && paid > 0
         ? {
-            id: existingPayment && existingPayment.kind === note ? existingPayment.id : '',
+            id: existingPayment ? existingPayment.id : '',
             projectId: record.projectId,
             date,
             kind: note,
             amount: round2(paid),
           }
-        : null
+        : null,
+      existingPayment && !(isPayment && paid > 0) ? existingPayment.id : null
     );
   };
 
@@ -2636,9 +2794,9 @@ function Editor({ record, records, payments, daily, otHourly, onSave, onDelete, 
             })
             , _jsxs('small', { children: ["日薪 ¥"
 
-              , amountFmt.format(daily)
+              , amountFmt.format(previewDaily)
               , " · 加班时薪 ¥"
-              , amountFmt.format(otHourly)
+              , amountFmt.format(previewOt)
             ]})
             , isPayment && (
               _jsxs('small', { className: "pay-line", children: ["另记支账 ¥"
@@ -3024,7 +3182,7 @@ function ExportSheet({
           _jsx('button', { type: "button", className: "link", onClick: onClose, children: "取消"
 
           })
-          , _jsx('strong', { children: "导出"
+          , _jsx('strong', { children: "导出工资单"
 
           })
           , _jsx('button', { type: "button", className: "link strong" , disabled: !canExport, onClick: submit, children: "导出"
@@ -3237,15 +3395,15 @@ function ExportSheet({
         })
         , _jsxs('div', { className: "datacard", children: [
           _jsxs('div', { className: "datacard-head", children: [
-            _jsx('span', { className: "datacard-title", children: "备份文件"
+            _jsx('span', { className: "datacard-title", children: "可恢复的数据备份"
 
             })
-            , _jsx('span', { className: "datacard-hint", children: "换手机或清数据前先导出一份"
+            , _jsx('span', { className: "datacard-hint", children: "请存到云盘 / 另一台设备"
 
             })
           ]})
           , _jsxs('div', { className: "datacard-actions", children: [
-            _jsx('button', { type: "button", onClick: onExportData, children: "导出数据"
+            _jsx('button', { type: "button", onClick: onExportData, children: "导出数据（JSON）"
 
             })
             , _jsx('button', { type: "button", onClick: onImport, children: "导入数据"
@@ -3253,7 +3411,7 @@ function ExportSheet({
             })
           ]})
           , _jsxs('p', { className: "datacard-foot", children: [
-            `自动备份：${
+            `本机快照（最近一次修改前 · 重置后也会消失）：${
               autoBackupAt
                 ? (() => {
                     const when = new Date(autoBackupAt);
@@ -3262,7 +3420,7 @@ function ExportSheet({
                     )}`;
                   })()
                 : '还没有'
-            } · 数据一改就会自动存一份`
+            }`
             , _jsx('button', { type: "button", className: "datacard-restore", onClick: onRestoreAuto, children: "恢复"
 
             })
@@ -3627,7 +3785,7 @@ function ProjectMenu({ project, canDelete, active, onSetActive, onSetLeft, onEdi
 /// 首页「今天」：一眼看到今天记没记，点一下就记。
 
 /// 批量补记：选一段日期，一次填上上班或休息。
-function BatchSheet({ projectId, projectName, defaultStart, defaultEnd, records, onSave, onClose }) {
+function BatchSheet({ projectId, projectName, defaultStart, defaultEnd, records, payments, onSave, onClose }) {
   const [from, setFrom] = useState(defaultStart);
   const [to, setTo] = useState(defaultEnd);
   const [fill, setFill] = useState('work');
@@ -3660,14 +3818,15 @@ function BatchSheet({ projectId, projectName, defaultStart, defaultEnd, records,
   );
 
   // 任何带支账（生活费/借支/罚款/结清）的日期都不覆盖，免得不小心把金额抹掉。
+  // 支账已拆到独立 payments；不能再查旧版的 record.paid（拆分后一直是 0）。
   const paymentDays = useMemo(
     () =>
       new Set(
-        records
-          .filter((record) => record.projectId === projectId && Number(record.paid) > 0)
-          .map((record) => record.date)
+        (payments || [])
+          .filter((item) => item.projectId === projectId && Number(item.amount) > 0)
+          .map((item) => item.date)
       ),
-    [records, projectId]
+    [payments, projectId]
   );
   const writable = useMemo(
     () => days.filter((day) => !paymentDays.has(day) && (!skip || !existing.has(day))),
@@ -3755,7 +3914,7 @@ function BatchSheet({ projectId, projectName, defaultStart, defaultEnd, records,
                     : skippedCount > 0
                       ? `其中 ${skippedCount} 天已有记录${
                           [...paymentDays].some((day) => day >= from && day <= to)
-                            ? '或是有生活费'
+                          ? '或是有支账'
                             : ''
                         }，会跳过。`
                       : ''
@@ -3812,7 +3971,7 @@ function AboutSheet({ onClose }) {
 
           })
         ]})
-        , _jsx('p', { className: "about-note", children: "数据只存在这台手机上，换手机前记得先「导出备份」。"
+        , _jsx('p', { className: "about-note", children: "数据只存在这台手机的浏览器里，服务器没有副本；手机重置、清浏览器或换手机都会丢。请用「我的 → 备份数据（可恢复）」把 JSON 存到 iCloud 云盘、网盘或微信文件传输助手；新手机用「导入备份文件（JSON）」恢复。主屏幕图标与浏览器是分开的数据，换入口前先导出再导入。"
 
         })
         , _jsx('div', { className: "detail-actions", children: 
@@ -3992,6 +4151,8 @@ function useSheetDrag(onClose) {
 
   const down = (event) => {
     if (phase !== 'idle') return;
+    // 项目详情里还可能嵌着支账编辑面板；内层标题区只拖内层，别把外层一起拖动。
+    if (event.currentTarget && event.target.closest('.sheet') !== event.currentTarget) return;
     if (!event.target.closest('.sheet-bar, .sheet-grabber, .detail-head, .about-head')) return;
     startY.current = event.clientY;
     setDy(0);
@@ -4037,7 +4198,7 @@ function useSheetDrag(onClose) {
       onPointerMove: move,
       onPointerUp: up,
       onPointerCancel: up,
+      onPointerLeave: up,
     },
   };
 }
-
