@@ -1,8 +1,8 @@
 import {jsxs as _jsxs, jsx as _jsx, Fragment as _Fragment} from "react/jsx-runtime";import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261217-161421';
-import { buildStatementImage } from './wage-image.js?v=20261217-161421';
+import { buildWorkDocx, saveDocx, saveFile, safeFileName } from './docx.js?v=20261230-005531';
+import { buildStatementImage } from './wage-image.js?v=20261230-005531';
 
-const APP_VERSION = '2.26.7';
+const APP_VERSION = '2.26.8';
 
 const KEY = 'gongri.v1';
 const PROJECTS_KEY = 'gongri.projects.v1';
@@ -84,6 +84,12 @@ const moneyFmt = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 2, maxi
 const yuan = (value) => `¥${moneyFmt.format(round2(value))}`;
 // 月历格子里的金额：整数不显示 .00，省地方。
 const calYuan = (value) => `¥${amountFmt.format(round2(value))}`;
+/// 时薪 / 加班时薪展示：四舍五入到元，只显示整数；计算工资仍按精确到分的时薪。
+const roundHourly = (value) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.round(number) : 0;
+};
+const hourlyYuan = (value) => `¥${amountFmt.format(roundHourly(value))}`;
 
 /// 一天按几小时折时薪、加班几小时算一个工日，都可以在项目设置里改。
 const DEFAULT_NORM_HOURS = 9;
@@ -694,7 +700,15 @@ export default function App() {
           }
         } else if (event.key === PROJECTS_KEY) {
           const next = JSON.parse(event.newValue);
-          if (Array.isArray(next) && next.length > 0) setProjects(next);
+          if (Array.isArray(next) && next.length > 0) {
+            // 另一个标签新建的项目也先记下 0 基准，第一次在「我的」看到时从 0 滚动。
+            next.forEach((project) => {
+              if (project && project.id && !lastShownAmounts.has(`card-${project.id}`)) {
+                lastShownAmounts.set(`card-${project.id}`, 0);
+              }
+            });
+            setProjects(next);
+          }
         } else if (event.key === ACTIVE_KEY && event.newValue) {
           setActiveId(event.newValue);
         } else if (event.key === null) {
@@ -901,6 +915,8 @@ export default function App() {
       setActiveId(draft.id);
     } else {
       const id = `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+      // 新项目起始余额是 0，先记下基准，之后第一次记工回「我的」也能滚动到新值。
+      lastShownAmounts.set(`card-${id}`, 0);
       setProjects((list) => [
         ...list,
         {
@@ -1501,8 +1517,8 @@ export default function App() {
         periodLabel: label,
         rate: {
           daily: projectRate.daily > 0 ? yuan(projectRate.daily) : '',
-          hourly: projectRate.daily > 0 ? yuan(projectRate.hourly) : '',
-          otHourly: projectRate.daily > 0 ? yuan(projectRate.otHourly) : '',
+          hourly: projectRate.daily > 0 ? hourlyYuan(projectRate.hourly) : '',
+          otHourly: projectRate.daily > 0 ? hourlyYuan(projectRate.otHourly) : '',
         },
         rows: picked.map(toRow),
         months: monthGroups,
@@ -2149,11 +2165,10 @@ export default function App() {
   );
 }
 
-/// 首页顶部：所有项目按农历年算的应得总金额。
-function HomeSummary({ projects, records, payments, yearStart, yearEnd }) {
+/// 本年度汇总：所有项目按农历年合计应得、支账和余额（「我的」页顶部用）。
+function yearBalanceValues(projects, records, payments, yearStart, yearEnd) {
   let wage = 0;
   let paid = 0;
-
   for (const project of projects) {
     const rates = projectRates(project);
     const own = records.filter(
@@ -2163,13 +2178,32 @@ function HomeSummary({ projects, records, payments, yearStart, yearEnd }) {
     wage += own.reduce((sum, record) => sum + recordWage(record, rates.daily, rates.otHourly), 0);
     paid += sumPayments(pickPayments(payments, project.id, yearStart, yearEnd));
   }
-
   const totalWage = round2(wage);
   const totalPaid = round2(paid);
   // 应得 = 本年度工资 − 支账（已发的生活费）。
   const balance = round2(totalWage - totalPaid);
+  return { totalWage, totalPaid, balance, shownValue: Math.abs(balance) };
+}
+
+/// 一个项目卡的余额展示值：负余额显示超支金额（绝对值），和卡片口径一致。
+function projectBalanceValue(project, records, payments) {
+  const rates = projectRates(project);
+  const own = records.filter((record) => record.projectId === project.id);
+  const allWage = own.reduce((sum, record) => sum + recordWage(record, rates.daily, rates.otHourly), 0);
+  const allPaid = sumPayments(pickPayments(payments, project.id));
+  return balanceView(allWage, allPaid, '').value;
+}
+
+/// 首页顶部：所有项目按农历年算的应得总金额。
+function HomeSummary({ projects, records, payments, yearStart, yearEnd }) {
+  const { totalWage, totalPaid, balance, shownValue } = yearBalanceValues(
+    projects,
+    records,
+    payments,
+    yearStart,
+    yearEnd
+  );
   const negative = balance < 0;
-  const shownValue = Math.abs(balance);
   const animatedValue = useAnimatedNumber(shownValue, 'homesum');
   const shownText = moneyFmt.format(animatedValue);
   const shownSize = Math.min(60, Math.floor(535 / Math.max(shownText.length, 1)));
@@ -2203,6 +2237,24 @@ function HomeSummary({ projects, records, payments, yearStart, yearEnd }) {
 /// 上次在「我的」里显示过的金额，按 key 记住。
 /// 切回来时如果金额变了，就从旧值滚到新值；没变就直接显示。
 const lastShownAmounts = new Map();
+
+/// 启动时先按当前数据把「我的」页的基准金额记下来。
+/// 这样即使启动后没点过「我的」，先记一笔再切过去也能从旧值滚动到新值；
+/// 否则第一次进入「我的」时没有旧值可比，数据会直接跳出来、不播动画。
+function seedMineAmounts(data) {
+  const { start, end } = lunarYearRange();
+  const projects = data.projects || [];
+  const records = data.records || [];
+  const payments = data.payments || [];
+  lastShownAmounts.set(
+    'homesum',
+    yearBalanceValues(projects, records, payments, start, end).shownValue
+  );
+  projects.forEach((project) => {
+    lastShownAmounts.set(`card-${project.id}`, projectBalanceValue(project, records, payments));
+  });
+}
+seedMineAmounts(BOOT);
 
 function useAnimatedNumber(target, key, duration = 900) {
   const previous = key ? lastShownAmounts.get(key) : undefined;
@@ -2795,8 +2847,8 @@ function Editor({ record, records, payments, daily, otHourly, onSave, onDelete, 
             , _jsxs('small', { children: ["日薪 ¥"
 
               , amountFmt.format(previewDaily)
-              , " · 加班时薪 ¥"
-              , amountFmt.format(previewOt)
+              , " · 加班时薪 "
+              , hourlyYuan(previewOt)
             ]})
             , isPayment && (
               _jsxs('small', { className: "pay-line", children: ["另记支账 ¥"
@@ -2919,7 +2971,7 @@ function ProjectSheet({ project, canDelete, recordCount, onSave, onDelete, onClo
 
             })
             , _jsx('span', { className: "field-value", children: 
-              `¥${amountFmt.format(hourly)} 元/时`
+              `${hourlyYuan(hourly)} 元/时`
             })
           ]})
           , _jsxs('label', { className: "field", children: [
@@ -2936,14 +2988,14 @@ function ProjectSheet({ project, canDelete, recordCount, onSave, onDelete, onClo
 
             })
             , _jsx('span', { className: "field-value", children: 
-              `¥${amountFmt.format(otHourly)} 元/时`
+              `${hourlyYuan(otHourly)} 元/时`
             })
           ]})
         ]})
         , _jsx('p', { className: "caption", children: 
           `时薪 = 日薪 ÷ 正常工时（${trim(normValue)} 小时），加班时薪 = 日薪 ÷ 加班折算（${trim(
             otValue
-          )} 小时，加班 ${trim(otValue)} 小时算一个工日）。改日薪或这两个小时数只影响以后新记的工；已经记过的按当时的日薪算，不会变。`
+          )} 小时，加班 ${trim(otValue)} 小时算一个工日）。时薪和加班时薪显示时四舍五入取整，实际计算仍按精确到分的时薪。改日薪或这两个小时数只影响以后新记的工；已经记过的按当时的日薪算，不会变。`
         })
         , !isNew && canDelete && (
           _jsx('button', { type: "button", className: "remove", onClick: askDelete, children: "删除项目"
@@ -4094,7 +4146,7 @@ function ProjectDetailSheet({
           , row(
             '加班',
             `${trim(allHours)} 小时`,
-            rates.daily > 0 ? `（加班时薪 ${yuan(rates.otHourly)}）` : ''
+            rates.daily > 0 ? `（加班时薪 ${hourlyYuan(rates.otHourly)}）` : ''
           )
         ]})
         , payList.length > 0 && (

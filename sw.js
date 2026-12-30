@@ -1,5 +1,5 @@
 // 记工：离线可用。按构建号命名缓存，安装时预缓存本轮所有资源，激活时只清理本应用旧缓存。
-const BUILD = '20261217-161421';
+const BUILD = '20261230-005531';
 const CACHE_PREFIX = 'gongri-shell-';
 const CACHE = `${CACHE_PREFIX}${BUILD}`;
 const SCOPE = self.registration.scope;
